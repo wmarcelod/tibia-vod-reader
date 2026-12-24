@@ -182,12 +182,14 @@ vídeo.
   (informe os nomes com `--names`). Baixe em 1080p quando puder.
 * **Aglomeração.** Nomes que se cobrem não são lidos. Uma criatura que não está na saída ainda pode estar na tela.
 * **Magias de outros jogadores** só são lidas quando o jogo mostra o texto delas. Muita gente desliga essa opção.
-* **Personagem parado.** A janela do jogo é achada porque a imagem se mexe. Se o personagem não anda no trecho inteiro e outra
-  janela se mexe por cima do jogo, essa janela pode ser tomada pela do jogo. Leia um trecho maior.
+* **Personagem parado.** A janela do jogo é achada porque a imagem se mexe. Se o personagem não anda no trecho inteiro, a
+  janela do jogo pode não ser achada, ou outra janela que se mexe por cima do jogo pode ser tomada por ela. Leia um trecho
+  maior, ou desenhe você a janela do jogo.
 * **Equipamento em clientes modificados.** As casas podem não ser achadas, ou casas vazias da barra de ação podem ser tomadas por
   elas (2 de 17 vídeos). Olhe a imagem que `tibia-vod layout` grava e corrija com `tibia-vod fix` ou na janela.
 * **Sem o seu cliente**, os nomes das criaturas são aprendidos só pelo vídeo. Alguns podem sair cortados ou errados.
-* **Clientes modificados com mapa largo** ("Map View" ocupando toda a lateral): o mapa não é achado, então não há posição.
+* **Clientes modificados com mapa largo** ("Map View" ocupando toda a lateral): não há posição. O mapa não é achado, ou sai
+  uma caixa pequena no lugar errado. Marque o minimapa como fora da tela.
 * **Posição** exige minimapa visível e os arquivos de mapa do seu próprio cliente. Áreas que você não explorou ficam sem
   posição. Com o minimapa afastado, um pixel do mapa vale duas ou quatro casas.
 * **Ícones de recarga** são a parte que mais falha, principalmente sob sobreposições e abaixo de 1080p.

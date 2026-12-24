@@ -179,11 +179,13 @@ not used.
 * **Crowds.** Names that cover each other are not read. A creature that is not in the output can still be there.
 * **Spells of other players** are read only when the game shows their text. Many players turn it off.
 * **The character stands still.** The game window is found because the picture moves. When the character does not walk in the
-  whole range, and another window moves over the game, that window can be taken as the game window. Read a longer range.
+  whole range, the game window can be missed, or another window that moves over the game can be taken for it. Read a longer
+  range, or draw the game window yourself.
 * **Equipment in modified clients.** The slots can be missed, or empty action slots can be taken for them (2 of 17 videos). Look
   at the picture that `tibia-vod layout` writes, and correct it with `tibia-vod fix` or in the window.
 * **Without your own client**, creature names are learned from the video only. Some can be cut or wrong.
-* **Modified clients with a wide map** ("Map View" over the full side panel): the map is not found, so there is no position.
+* **Modified clients with a wide map** ("Map View" over the full side panel): there is no position. The map is not found, or a small box
+  in a wrong place is given for it. Mark the minimap as not on the screen.
 * **Position** needs a visible minimap and your own map files. The place is unknown in areas that you did not explore. With the
   minimap zoomed out, one map pixel is two or four tiles.
 * **Cooldown icons** are the part that is missed most, mainly under overlays and below 1080p.
