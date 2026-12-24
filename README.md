@@ -13,6 +13,7 @@ It only reads video files. It does not touch the game, its memory, the mouse or 
 ## Install
 
 You need [Python](https://www.python.org/) 3.10 or newer and [ffmpeg](https://ffmpeg.org/) on the `PATH`.
+Download this repository and, in its folder, run:
 
 ```
 pip install .
@@ -181,7 +182,7 @@ The tests draw small artificial pictures, so no game picture is in this reposito
 
 ## Licence and credits
 
-No licence was chosen yet.
+[MIT](LICENSE).
 
 The program uses [OpenCV](https://opencv.org/) (Apache 2.0), [NumPy](https://numpy.org/) (BSD) and
 [Pillow](https://python-pillow.org/) (MIT-CMU). It starts ffmpeg and yt-dlp as separate programs and does not contain them.

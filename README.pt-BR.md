@@ -14,6 +14,8 @@ Ele só lê arquivos de vídeo. Não toca no jogo, na memória do jogo, no mouse
 
 É preciso ter [Python](https://www.python.org/) 3.10 ou mais novo e o [ffmpeg](https://ffmpeg.org/) no `PATH`.
 
+Baixe este repositório e, na pasta dele, rode:
+
 ```
 pip install .
 pip install yt-dlp          # só para ler direto de um endereço da Twitch ou do YouTube
@@ -184,7 +186,7 @@ Os testes desenham pequenas imagens artificiais, por isso não há imagem do jog
 
 ## Licença e créditos
 
-A licença ainda não foi escolhida.
+[MIT](LICENSE).
 
 O programa usa [OpenCV](https://opencv.org/) (Apache 2.0), [NumPy](https://numpy.org/) (BSD) e
 [Pillow](https://python-pillow.org/) (MIT-CMU). O ffmpeg e o yt-dlp são chamados como programas separados e não vêm junto.

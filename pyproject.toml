@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "tibia-vod-reader"
 version = "0.1.0"
 description = "Reads recorded Tibia videos: finds the interface by itself and writes creatures, health, mana, spells, items and position as JSON lines."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26", "opencv-python-headless>=4.8", "pillow>=10"]
 keywords = ["tibia", "vod", "twitch", "ocr", "computer-vision"]
