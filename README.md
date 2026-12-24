@@ -12,6 +12,14 @@ It only reads video files. It does not touch the game, its memory, the mouse or 
 
 ## Install
 
+### Windows, ready to use
+
+Download the zip file of the [latest release](../../releases/latest), extract it and
+open `tibia-vod-gui.exe`. Python, ffmpeg and yt-dlp are inside. The program is not signed, so Windows can show a warning the
+first time: **More info**, then **Run anyway**. The folder also has `tibia-vod.exe`, the command line program.
+
+### With Python
+
 You need [Python](https://www.python.org/) 3.10 or newer and [ffmpeg](https://ffmpeg.org/) on the `PATH`.
 Download this repository and, in its folder, run:
 

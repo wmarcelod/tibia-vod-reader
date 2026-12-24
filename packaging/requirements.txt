@@ -1,0 +1,6 @@
+# versions inside the Windows package
+numpy==2.4.4
+opencv-python-headless==4.13.0.92
+pillow==11.3.0
+yt-dlp==2026.12.12
+pyinstaller==6.21.0

@@ -19,6 +19,7 @@ from collections import Counter
 
 from .cli import seconds
 from .fix import PARTS as FIXABLE
+from .video import packed
 
 _FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 LANGUAGES = {'en': 'English', 'pt': 'Português'}
@@ -212,11 +213,13 @@ def language() -> str:
     return 'pt' if n.startswith(('pt', 'portug')) else 'en'
 
 
-def _python() -> str:
-    """python.exe also when the window was started with pythonw.exe: the programs that it starts must not open a console."""
+def _program() -> list[str]:
+    """The command line program.  python.exe also when the window was started with pythonw.exe: what it starts must not open a console."""
+    if getattr(sys, 'frozen', False):
+        return [os.path.join(os.path.dirname(sys.executable), 'tibia-vod.exe')]
     d, n = os.path.split(sys.executable)
     p = os.path.join(d, n.lower().replace('pythonw', 'python'))
-    return p if n.lower().startswith('pythonw') and os.path.isfile(p) else sys.executable
+    return [p if n.lower().startswith('pythonw') and os.path.isfile(p) else sys.executable, '-m', 'tibia_vod_reader']
 
 
 class Job:
@@ -224,7 +227,7 @@ class Job:
 
     def __init__(self, args: list[str]):
         self.lines: queue.Queue = queue.Queue()
-        self.p = subprocess.Popen([_python(), '-m', 'tibia_vod_reader', *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        self.p = subprocess.Popen([*_program(), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding='utf-8', errors='replace', env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONUNBUFFERED': '1'},
                                   creationflags=_FLAGS, start_new_session=os.name != 'nt')
         threading.Thread(target=self._listen, daemon=True).start()
@@ -378,7 +381,7 @@ class App:
         root.bind('<Configure>', lambda e: e.widget is root and self.l_status.configure(wraplength=max(300, e.width - 30)))
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.set_language(self.lang)
-        if not (shutil.which('ffmpeg') or os.environ.get('TIBIA_VOD_FFMPEG')):
+        if not (shutil.which('ffmpeg') or os.environ.get('TIBIA_VOD_FFMPEG') or packed('ffmpeg', 'ffmpeg.exe')):
             self.say('no_ffmpeg')
 
     # -- texts

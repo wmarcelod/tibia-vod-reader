@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from typing import Iterator
 
@@ -13,8 +14,14 @@ import numpy as np
 _FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
+def packed(*path: str) -> str | None:
+    """A file of the Windows package (its folder has everything that is needed), or None when it is not there."""
+    p = os.path.join(os.path.dirname(sys.executable), *path)
+    return p if getattr(sys, 'frozen', False) and os.path.isfile(p) else None
+
+
 def _tool(name: str) -> str:
-    p = os.environ.get(f'TIBIA_VOD_{name.upper()}') or shutil.which(name)
+    p = os.environ.get(f'TIBIA_VOD_{name.upper()}') or packed('ffmpeg', f'{name}.exe') or shutil.which(name)
     if not p:
         raise FileNotFoundError(f'{name} was not found. Install ffmpeg and put it on the PATH.')
     return p
@@ -39,7 +46,7 @@ class VideoInfo:
 def probe(path: str) -> VideoInfo:
     r = subprocess.run([_tool('ffprobe'), '-v', 'error', '-select_streams', 'v:0', '-show_entries',
                         'stream=width,height,avg_frame_rate,codec_name,bit_rate,duration:format=duration,bit_rate',
-                        '-of', 'json', path], capture_output=True, text=True, creationflags=_FLAGS)
+                        '-of', 'json', path], capture_output=True, encoding='utf-8', errors='replace', creationflags=_FLAGS)
     if r.returncode:
         raise ValueError(f'ffprobe could not read {path}: {r.stderr.strip()[-300:]}')
     j = json.loads(r.stdout)

@@ -12,6 +12,15 @@ Ele só lê arquivos de vídeo. Não toca no jogo, na memória do jogo, no mouse
 
 ## Instalação
 
+### Windows, pronto para usar
+
+Baixe o arquivo zip do [release mais recente](../../releases/latest), extraia e abra o
+`tibia-vod-gui.exe`. O Python, o ffmpeg e o yt-dlp já estão dentro. O programa não é assinado, então o Windows pode mostrar um
+aviso na primeira vez: **Mais informações** e depois **Executar assim mesmo**. A pasta também tem o `tibia-vod.exe`, o programa
+de linha de comando.
+
+### Com Python
+
 É preciso ter [Python](https://www.python.org/) 3.10 ou mais novo e o [ffmpeg](https://ffmpeg.org/) no `PATH`.
 
 Baixe este repositório e, na pasta dele, rode:

@@ -1,0 +1,38 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        python: ['3.10', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install .[test]
+      - run: python -m pytest -q -rs
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install -r packaging/requirements.txt . pytest
+      - run: python -m pytest -q -rs
+      - run: python packaging/build.py
+      - run: python packaging/check.py dist/tibia-vod-reader --window dist/window.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-package
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/window.png

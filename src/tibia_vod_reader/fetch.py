@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 
+from .video import packed
+
 _FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
@@ -16,7 +18,7 @@ def _clock(t: float) -> str:
 
 
 def _command() -> list[str]:
-    p = os.environ.get('TIBIA_VOD_YTDLP') or shutil.which('yt-dlp')
+    p = os.environ.get('TIBIA_VOD_YTDLP') or packed('yt-dlp.exe') or shutil.which('yt-dlp')
     if p:
         return [p]
     if importlib.util.find_spec('yt_dlp'):
@@ -39,8 +41,11 @@ def fetch(url: str, folder: str = '.', start: float | None = None, end: float | 
                         '-S', f'res:{height}', '--merge-output-format', 'mp4', '-o', path.replace('%', '%%')]
     if start or end:
         cmd += ['--download-sections', f'*{_clock(a)}-{_clock(b) if b else "inf"}']
+    ffmpeg = packed('ffmpeg', 'ffmpeg.exe')
+    if ffmpeg:
+        cmd += ['--ffmpeg-location', os.path.dirname(ffmpeg)]
     say(f'downloading to {path} ...')
-    r = subprocess.run(cmd + ['--', url], capture_output=True, text=True, creationflags=_FLAGS)
+    r = subprocess.run(cmd + ['--', url], capture_output=True, encoding='utf-8', errors='replace', creationflags=_FLAGS)
     if r.returncode or not os.path.isfile(path):
         raise RuntimeError('yt-dlp could not download the video: ' + (r.stderr.strip()[-400:] or 'no message'))
     return path
