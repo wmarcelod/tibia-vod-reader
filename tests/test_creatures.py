@@ -9,7 +9,7 @@ from tibia_vod_reader.speech import Speech
 from tibia_vod_reader.text import Scale, glyphs
 
 
-def test_known_names_and_health(font, gl):
+def test_known_names_and_health(font, gl, verdana):
     img = noise(400, 700)
     label(img, font, 'Stone Golem', 200, 100, 100)
     label(img, font, 'Hero', 400, 180, 48, (0, 192, 192))
@@ -26,7 +26,7 @@ def test_nothing_in_noise(font, gl):
     assert not found and len(loose) <= 1
 
 
-def test_unknown_names_are_learned(font, gl):
+def test_unknown_names_are_learned(font, gl, verdana):
     R, B = Reader(gl), Book(gl)
     for i in range(6):
         img = noise(300, 500, i)

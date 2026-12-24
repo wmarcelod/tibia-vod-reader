@@ -227,12 +227,13 @@ def _slot_bars(E: np.ndarray, blocked, columns: list[tuple[int, int]], thr: floa
     for axis in (1, 0):                                             # 1: horizontal bars, 0: vertical bars
         left = {tuple(int(v) for v in p) for p in pk}
         while left:
-            best = None
+            best, most = None, 0
             for p in left:
                 g = [q for q in left if abs(q[1 - axis] - p[1 - axis]) <= 1 and abs((q[axis] - p[axis] + 18) % 36 - 18) <= 1]
-                if best is None or len(g) > len(best):
-                    best = g
-            if len(best) < 6:
+                n = len({round((q[axis] - p[axis]) / 36) for q in g})   # slots, not points: equal neighbours on a smooth picture are one slot
+                if n > most:
+                    best, most = g, n
+            if most < 6:
                 break
             left -= set(best)
             s = sorted(q[axis] for q in best)
@@ -249,7 +250,7 @@ def _slot_bars(E: np.ndarray, blocked, columns: list[tuple[int, int]], thr: floa
             if len(S) < 6:
                 continue
             conf = float(np.mean([r[max(0, y - 3):y, max(0, x - 3):x].max(initial=0) for x, y in S]))
-            out.append({'horizontal': axis == 1, 'slots': S, 'score': conf, 'n': len(best)})
+            out.append({'horizontal': axis == 1, 'slots': S, 'score': conf, 'n': most})
     # bars come in groups: a neighbour with weak frames (empty slots) is accepted when most of its slots show something
     at = lambda x, y: float(r[max(0, y - 3):max(0, y), max(0, x - 3):max(0, x)].max(initial=0))
     for b in list(out):

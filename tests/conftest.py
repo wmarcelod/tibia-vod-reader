@@ -18,6 +18,12 @@ def font():
 
 
 @pytest.fixture(scope='session')
+def verdana(font):
+    if 'verdana' not in font.path.lower():
+        pytest.skip('needs Verdana Bold, the font of the client: another font gives lower accuracy')
+
+
+@pytest.fixture(scope='session')
 def gl(font):
     return glyphs(Scale(1., 1., .1), font.path)
 
