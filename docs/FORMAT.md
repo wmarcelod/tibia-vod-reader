@@ -58,5 +58,6 @@ down (south). The game window shows `x` -7..7 and `y` -5..5.
 ```
 
 `rect` is `[left, top, right, bottom]` in video pixels; right and bottom are the first pixel outside. To correct a part,
-change `rect` (and set `found` to `true`), then run `tibia-vod read VIDEO --layout FILE`. The PNG picture beside the file
+use `tibia-vod fix` or the window, or change `rect` (and set `found` to `true`), then run `tibia-vod read VIDEO --layout FILE`.
+A part that a person corrected has `by_hand: true`. The PNG picture beside the file
 shows every part on a real frame. `scale` is the size of one client pixel in video pixels.

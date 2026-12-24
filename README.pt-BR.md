@@ -38,6 +38,10 @@ Escolha um arquivo de vídeo ou cole um endereço, informe o trecho e aperte **C
 **Ler o vídeo** para gravar o resultado. A janela tem português e inglês e mostra um resumo curto no fim. O `tibia-vod-gui`
 abre sem o console. Ela tem as opções mais usadas; a linha de comando tem todas. No Linux é preciso o pacote `python3-tk`.
 
+Se uma parte ficou no lugar errado, escolha qual na lista e desenhe uma caixa em volta do lugar certo na imagem. O programa
+acha a borda exata perto da sua caixa. Uma parte que não aparece no vídeo pode ser marcada como **Não está na tela**, e
+**Desfazer** volta a última correção. Depois, **Ler o vídeo** usa as partes corrigidas.
+
 ### Linha de comando
 
 Um comando faz tudo:
@@ -56,8 +60,12 @@ Para conferir o layout antes, e corrigir à mão se algo estiver errado:
 
 ```
 tibia-vod layout minha_hunt.mp4       # escreve minha_hunt.layout.json e uma imagem com as partes desenhadas
+tibia-vod fix minha_hunt.mp4 --layout minha_hunt.layout.json --part minimap --box 1750,0,1865,120
 tibia-vod read minha_hunt.mp4 --layout minha_hunt.layout.json
 ```
+
+O `fix` só precisa de uma caixa perto da parte (esquerda, topo, direita, base, em pixels do vídeo) e acha a borda exata.
+`--none` marca uma parte que não está no vídeo, e `--exact` usa a caixa como ela é.
 
 Opções úteis: `--fps 2` (quadros lidos por segundo), `-j 4` (processos), `--me "Nome"` (o seu personagem, quando não for
 encontrado), `--names "Nome Um,Nome Dois"` (jogadores que devem ser conhecidos), `--no-client`. `tibia-vod run -h` mostra
@@ -168,7 +176,7 @@ vídeo.
 * **Personagem parado.** A janela do jogo é achada porque a imagem se mexe. Se o personagem não anda no trecho inteiro e outra
   janela se mexe por cima do jogo, essa janela pode ser tomada pela do jogo. Leia um trecho maior.
 * **Equipamento em clientes modificados.** As casas podem não ser achadas, ou casas vazias da barra de ação podem ser tomadas por
-  elas (2 de 17 vídeos). Olhe a imagem que `tibia-vod layout` grava e corrija o arquivo à mão.
+  elas (2 de 17 vídeos). Olhe a imagem que `tibia-vod layout` grava e corrija com `tibia-vod fix` ou na janela.
 * **Sem o seu cliente**, os nomes das criaturas são aprendidos só pelo vídeo. Alguns podem sair cortados ou errados.
 * **Clientes modificados com mapa largo** ("Map View" ocupando toda a lateral): o mapa não é achado, então não há posição.
 * **Posição** exige minimapa visível e os arquivos de mapa do seu próprio cliente. Áreas que você não explorou ficam sem

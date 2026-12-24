@@ -217,8 +217,9 @@ def _slot_bars(E: np.ndarray, blocked, columns: list[tuple[int, int]], thr: floa
     if min(E.shape) < 38:
         return []
     r = cv2.matchTemplate(E, t, cv2.TM_CCORR) / float(np.abs(t).sum())
-    x0, y0, x1, y1 = blocked
-    r[max(0, y0 - 30):y1 - 4, max(0, x0 - 30):x1 - 4] = 0
+    if blocked:
+        x0, y0, x1, y1 = blocked
+        r[max(0, y0 - 30):y1 - 4, max(0, x0 - 30):x1 - 4] = 0
     for a, b in columns:
         r[:, max(0, a - 6):b - 24] = 0
     pk = np.argwhere((r > thr) & (r >= cv2.dilate(r, np.ones((21, 21))))) + 2          # (y, x) of the slot corner

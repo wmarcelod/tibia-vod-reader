@@ -37,6 +37,10 @@ Choose a video file or paste an address, give the range, and press **Check the s
 video** to write the result. The window is in English and Portuguese and shows a short summary at the end. `tibia-vod-gui`
 opens it without a console. It has the usual options; the command line has all of them. On Linux it needs the package `python3-tk`.
 
+If a part is in the wrong place, choose it in the list and draw a box around the right place on the picture. The program
+finds the exact border near your box. A part that is not in the video can be marked as **Not on the screen**, and **Undo**
+takes back the last correction. **Read the video** then uses the corrected parts.
+
 ### Command line
 
 One command does everything:
@@ -55,8 +59,12 @@ Check the layout first, and correct it by hand if something is wrong:
 
 ```
 tibia-vod layout my_hunt.mp4          # writes my_hunt.layout.json and a picture with the parts drawn on it
+tibia-vod fix my_hunt.mp4 --layout my_hunt.layout.json --part minimap --box 1750,0,1865,120
 tibia-vod read my_hunt.mp4 --layout my_hunt.layout.json
 ```
+
+`fix` needs only a box near the part (left, top, right, bottom in video pixels) and finds the exact border. `--none` marks a
+part that is not in the video, `--exact` uses the box as it is.
 
 Useful options: `--fps 2` (frames read per second), `-j 4` (processes), `--me "Name"` (your character, when it is not
 found), `--names "Name One,Name Two"` (players that must be known), `--no-client`. `tibia-vod run -h` shows all of them.
@@ -165,7 +173,7 @@ not used.
 * **The character stands still.** The game window is found because the picture moves. When the character does not walk in the
   whole range, and another window moves over the game, that window can be taken as the game window. Read a longer range.
 * **Equipment in modified clients.** The slots can be missed, or empty action slots can be taken for them (2 of 17 videos). Look
-  at the picture that `tibia-vod layout` writes, and correct the file by hand.
+  at the picture that `tibia-vod layout` writes, and correct it with `tibia-vod fix` or in the window.
 * **Without your own client**, creature names are learned from the video only. Some can be cut or wrong.
 * **Modified clients with a wide map** ("Map View" over the full side panel): the map is not found, so there is no position.
 * **Position** needs a visible minimap and your own map files. The place is unknown in areas that you did not explore. With the

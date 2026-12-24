@@ -24,6 +24,16 @@ def test_the_command_line_accepts_the_arguments_of_the_window():
     assert p.parse_args(gui.arguments('layout', 'hunt.mp4', 'out')).out.endswith('hunt.layout.json')
 
 
+def test_a_correction_on_the_command_line():
+    p = cli._parser()
+    a = p.parse_args(gui.fix_arguments('hunt.mp4', 'out', 60., 90., 'x.layout.json', 2, 'minimap', (-3., 4., 100., 120.26)))
+    assert (a.cmd, a.layout, a.screen, a.part, a.box, a.none, a.exact, a.start, a.out) == ('fix', 'x.layout.json', 2, 'minimap', (-3., 4., 100., 120.3), False, False, 60., None)
+    a = p.parse_args(gui.fix_arguments('hunt.mp4', 'out', None, None, 'x.json', 1, 'chat', None))
+    assert a.none and a.box is None
+    assert p.parse_args(gui.fix_arguments('hunt.mp4', 'out', None, None, 'x.json', 1, 'chat', (0, 0, 9, 9), False)).exact
+    assert {k for k in gui.FIXABLE} <= gui.TEXT['pt'].keys()
+
+
 def test_messages_become_progress():
     assert gui.progress('looking for the parts of the screen ...', 0., 60.) == ('looking', (), None)
     assert gui.progress('part 1 of 2: 0-60 s, learning names ...', 0., 60.) == ('learning', ('1', '2'), None)

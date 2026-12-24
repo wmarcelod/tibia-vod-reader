@@ -18,6 +18,7 @@ import threading
 from collections import Counter
 
 from .cli import seconds
+from .fix import PARTS as FIXABLE
 
 _FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 LANGUAGES = {'en': 'English', 'pt': 'Português'}
@@ -36,7 +37,7 @@ TEXT = {
         'ready': 'Choose a video.', 'starting': 'Starting…', 'downloading': 'Downloading the video…',
         'looking': 'Looking for the parts of the screen…', 'learning': 'Learning the names, part {0} of {1}…',
         'reading': 'Reading: {0} of {1}.', 'left': 'About {0} left.',
-        'done_check': 'Done. See if the coloured boxes are in the right places, then read the video.',
+        'done_check': 'Done. See if the coloured boxes are in the right places. Correct them if not, then read the video.',
         'done_read': 'Done. The result is in {0}', 'stopped': 'Stopped. The result is not complete.', 'failed': 'It did not work: {0}',
         'no_video': 'Choose a video file or give an address first.', 'no_file': 'There is no file with this name:\n{0}',
         'bad_time': 'This is not a time: {0}\nUse 95, 1:35 or 0:01:35.', 'bad_range': 'The end must be after the start.',
@@ -46,7 +47,13 @@ TEXT = {
         'no_ytdlp': 'yt-dlp was not found. Install it (pip install yt-dlp) to use an address.',
         'video_files': 'Video files', 'all_files': 'All files',
         'found': 'Found', 'missing': 'Not found',
-        'no_window': 'The game window was not found, so the result has no creatures on the map. Try a longer range in which the character walks.',
+        'wrong': 'Is a part wrong? Choose it and draw the right box on the picture:', 'absent': 'Not on the screen', 'undo': 'Undo',
+        'snap': 'Find the exact border', 'fixing': 'Looking near the box…', 'fixed': 'Done: {0}. The exact place was found near your box.',
+        'as_drawn': 'Done: {0}. No clear border was found, so your box is used. Look at the picture, and draw it again if it is not right.',
+        'removed': 'Done: {0} is marked as not on the screen.', 'undone': 'The last correction was undone.',
+        'bad_box': 'Nothing was found in this box. Draw it around the whole part ({0}).',
+        'lose': 'A new check replaces your corrections. Go on?', 'hp_mana': 'health and mana',
+        'no_window': 'The game window was not found, so the result has no creatures on the map. Press “Check the screen” and draw it, or try a longer range in which the character walks.',
         's_time': 'Time read', 's_me': 'Own character', 's_players': 'Players', 's_monsters': 'Monsters', 's_spells': 'Own spells',
         's_hp': 'Lowest health', 's_hidden': 'Client not visible', 's_unknown': 'not found',
         'game_window': 'game window', 'minimap': 'minimap', 'equipment': 'equipment', 'hp': 'health', 'mana': 'mana', 'action_bars': 'action bars',
@@ -65,7 +72,7 @@ TEXT = {
         'ready': 'Escolha um vídeo.', 'starting': 'Começando…', 'downloading': 'Baixando o vídeo…',
         'looking': 'Procurando as partes da tela…', 'learning': 'Aprendendo os nomes, parte {0} de {1}…',
         'reading': 'Lendo: {0} de {1}.', 'left': 'Faltam cerca de {0}.',
-        'done_check': 'Pronto. Veja se as caixas coloridas estão nos lugares certos e depois leia o vídeo.',
+        'done_check': 'Pronto. Veja se as caixas coloridas estão nos lugares certos. Corrija se precisar e depois leia o vídeo.',
         'done_read': 'Pronto. O resultado está em {0}', 'stopped': 'Parado. O resultado não está completo.', 'failed': 'Não funcionou: {0}',
         'no_video': 'Primeiro escolha um arquivo de vídeo ou informe um endereço.', 'no_file': 'Não existe arquivo com este nome:\n{0}',
         'bad_time': 'Isto não é um tempo: {0}\nUse 95, 1:35 ou 0:01:35.', 'bad_range': 'O fim precisa ser depois do começo.',
@@ -75,7 +82,13 @@ TEXT = {
         'no_ytdlp': 'O yt-dlp não foi encontrado. Instale-o (pip install yt-dlp) para usar um endereço.',
         'video_files': 'Arquivos de vídeo', 'all_files': 'Todos os arquivos',
         'found': 'Encontrado', 'missing': 'Não encontrado',
-        'no_window': 'A janela do jogo não foi encontrada, então o resultado não tem as criaturas no mapa. Tente um trecho mais longo, em que o personagem ande.',
+        'wrong': 'Alguma parte está errada? Escolha qual e desenhe a caixa certa na imagem:', 'absent': 'Não está na tela', 'undo': 'Desfazer',
+        'snap': 'Achar a borda exata', 'fixing': 'Procurando perto da caixa…', 'fixed': 'Pronto: {0}. O lugar exato foi achado perto da sua caixa.',
+        'as_drawn': 'Pronto: {0}. Não achei uma borda clara, então vale a sua caixa. Olhe a imagem e desenhe de novo se não ficou certo.',
+        'removed': 'Pronto: {0} ficou marcado como fora da tela.', 'undone': 'A última correção foi desfeita.',
+        'bad_box': 'Não achei nada nessa caixa. Desenhe em volta da parte inteira ({0}).',
+        'lose': 'Conferir de novo apaga as suas correções. Continuar?', 'hp_mana': 'vida e mana',
+        'no_window': 'A janela do jogo não foi encontrada, então o resultado não tem as criaturas no mapa. Aperte “Conferir a tela” e desenhe onde ela está, ou tente um trecho mais longo, em que o personagem ande.',
         's_time': 'Tempo lido', 's_me': 'Personagem', 's_players': 'Jogadores', 's_monsters': 'Monstros', 's_spells': 'Magias próprias',
         's_hp': 'Menor vida', 's_hidden': 'Cliente não visível', 's_unknown': 'não encontrado',
         'game_window': 'janela do jogo', 'minimap': 'minimapa', 'equipment': 'equipamento', 'hp': 'vida', 'mana': 'mana', 'action_bars': 'barras de ação',
@@ -111,12 +124,17 @@ def arguments(cmd: str, video: str, folder: str, start: float | None = None, end
         a += ['--start', f'{start:g}']
     if end:
         a += ['--end', f'{end:g}']
-    if not is_address(video):
+    if not is_address(video) and cmd != 'fix':
         o = out_file(video, folder, start, end)
         a += ['-o', os.path.splitext(o)[0] + '.layout.json' if cmd == 'layout' else o]
     if cmd == 'run':
         a += ['-j', str(jobs)] + (['--layout', layout] if layout else []) + (['--me', me] if me else []) + ([] if client else ['--no-client'])
     return a
+
+
+def fix_arguments(video: str, folder: str, start: float | None, end: float | None, layout: str, screen: int, part: str, box: tuple | None, snap: bool = True) -> list[str]:
+    a = arguments('fix', video, folder, start, end) + ['--layout', layout, '--screen', str(screen), '--part', part]
+    return a + (['--none'] if box is None else [f"--box={','.join(f'{v:.1f}' for v in box)}"] + ([] if snap else ['--exact']))
 
 
 def progress(line: str, start: float, end: float | None) -> tuple[str, tuple, float | None] | None:
@@ -125,6 +143,8 @@ def progress(line: str, start: float, end: float | None) -> tuple[str, tuple, fl
         return 'downloading', (), None
     if line.startswith('looking for the parts'):
         return 'looking', (), None
+    if line.startswith('looking near the box'):
+        return 'fixing', (), None
     m = re.match(r'part (\d+) of (\d+): ', line)
     if m:
         return 'learning', m.groups(), None
@@ -246,6 +266,8 @@ class App:
         self.log: list[str] = []
         self.pictures: list[str] = []
         self.at = 0
+        self.before: list[tuple] = []                                # (layout file, its text, picture file, its bytes) before each correction
+        self.pen: tuple | None = None
         self.result: str | None = None
         self.status: tuple = ('ready', ())
         v = next((p for p in (os.path.join(os.path.expanduser('~'), n) for n in ('Videos', 'Movies', '')) if os.path.isdir(p)), '.')
@@ -255,7 +277,7 @@ class App:
         cpu = os.cpu_count() or 2
         self.v_jobs = tk.IntVar(value=max(1, min(4, cpu // 2)))
 
-        root.minsize(720, 560)
+        root.minsize(720, 620)
         m = ttk.Frame(root, padding=12)
         m.pack(fill='both', expand=True)
         m.columnconfigure(1, weight=1)
@@ -331,9 +353,22 @@ class App:
         self.b_back = ttk.Button(f, text='<', width=3, command=lambda: self.turn(-1))
         self.l_parts = ttk.Label(f, wraplength=600, justify='left')
         self.l_parts.pack(side='left', pady=(6, 0))
-        self.canvas = tk.Label(self.t_screen, bg='#202020', fg='#dddddd')
+        self.f_fix = ttk.Frame(self.t_screen)
+        keyed(ttk.Label(self.f_fix), 'wrong').pack(side='top', anchor='w', pady=(6, 2))
+        self.c_part = ttk.Combobox(self.f_fix, state='readonly', width=20)
+        self.c_part.pack(side='left')
+        self.b_absent = keyed(ttk.Button(self.f_fix, command=lambda: self.fix(None)), 'absent')
+        self.b_undo = keyed(ttk.Button(self.f_fix, command=self.undo, state='disabled'), 'undo')
+        for w in (self.b_absent, self.b_undo):
+            w.pack(side='left', padx=(8, 0))
+        self.v_snap = tk.BooleanVar(value=True)
+        keyed(ttk.Checkbutton(self.f_fix, variable=self.v_snap), 'snap').pack(side='left', padx=12)
+        self.canvas = tk.Canvas(self.t_screen, bg='#202020', highlightthickness=0, height=120)
         self.canvas.pack(fill='both', expand=True)
         self.canvas.bind('<Configure>', lambda _: self.draw())
+        self.canvas.bind('<ButtonPress-1>', self.pen_down)
+        self.canvas.bind('<B1-Motion>', self.pen_move)
+        self.canvas.bind('<ButtonRelease-1>', self.pen_up)
         self.w_result, self.w_log = (tk.Text(t, wrap='word', height=8, relief='flat', state='disabled', font='TkDefaultFont') for t in (self.t_result, self.t_log))
         for w in (self.w_result, self.w_log):
             s = ttk.Scrollbar(w.master, command=w.yview)
@@ -359,12 +394,20 @@ class App:
             w.configure(text=self.tr[k])
         for t, k in ((self.t_screen, 'tab_screen'), (self.t_result, 'tab_result'), (self.t_log, 'tab_log')):
             self.tabs.tab(t, text=self.tr[k])
+        i = self.c_part.current()
+        self.c_part.configure(values=[self.part_name(k) for k in FIXABLE])
+        self.c_part.current(i if i >= 0 else FIXABLE.index('minimap'))
         self.say(*self.status)
         self.draw()
         self.show_result()
 
+    def part_name(self, part: str) -> str:
+        return self.tr['hp_mana' if part == 'hp' else part]
+
     def say(self, key: str, values: tuple = ()) -> None:
         self.status = (key, values)
+        if key in ('fixed', 'as_drawn', 'removed', 'bad_box'):
+            values = (self.part_name(values[0]),)
         if key == 'reading':
             s = self.tr[key].format(*values[:2]) + (' ' + self.tr['left'].format(clock(values[2])) if values[2] else '')
         elif key == 'failed':
@@ -436,17 +479,23 @@ class App:
         out = out_file(video, folder, a, b)
         if cmd == 'run' and not is_address(video) and os.path.exists(out) and not messagebox.askyesno(self.tr['title'], self.tr['replace'].format(out)):
             return
+        if cmd == 'layout' and self.before and same and not messagebox.askyesno(self.tr['title'], self.tr['lose']):
+            return
         try:
             jobs = max(1, self.v_jobs.get())
         except self.tk.TclError:
             jobs = 1
         os.makedirs(folder, exist_ok=True)
-        self.cmd, self.asked, self.range = cmd, q, (a or 0., b)
+        self.asked = q
+        self.launch(cmd, arguments(cmd, video, folder, a, b, self.v_me.get().strip(), self.v_client.get(), jobs, self.checked[1] if same else None))
+
+    def launch(self, cmd: str, args: list[str]) -> None:
+        self.cmd, self.range = cmd, (self.asked[2] or 0., self.asked[3])
         self.log = []
         self._write(self.w_log, '')
-        self.job = Job(arguments(cmd, video, folder, a, b, self.v_me.get().strip(), self.v_client.get(), jobs, self.checked[1] if same else None))
+        self.job = Job(args)
         self.b_stop.configure(state='normal')
-        for w in (self.b_check, self.b_read):
+        for w in (self.b_check, self.b_read, self.b_absent, self.b_undo):
             w.configure(state='disabled')
         self.waiting(True)
         self.say('starting')
@@ -509,24 +558,26 @@ class App:
         self.job = None
         self.waiting(False)
         self.b_stop.configure(state='disabled')
-        for w in (self.b_check, self.b_read):
+        for w in (self.b_check, self.b_read, self.b_absent):
             w.configure(state='normal')
         stopped, self.stopping = self.stopping, False
+        out = self.log[-1] if self.log else ''
+        if self.cmd == 'fix':
+            return self.fix_done(code, stopped)
+        self.b_undo.configure(state='normal' if self.before else 'disabled')
         if stopped:
             return self.say('stopped')
-        out = self.log[-1] if self.log else ''
         if code or not os.path.isfile(out):
             self.tabs.select(self.t_log)
             return self.say('failed')
         self.bar.configure(value=1.)
         if self.cmd == 'layout':
             self.checked = (self.asked, out)
-            with open(out, encoding='utf-8') as f:
-                self.found = [{k: bool(v.get('found')) for k, v in p['parts'].items()} for p in json.load(f)['layouts']]
-            b = os.path.splitext(out)[0]
-            self.pictures = [f'{b}{i + 1}.png' for i in range(len(self.found))]
+            self.before = []
+            self.b_undo.configure(state='disabled')
             self.at = 0
-            self.turn(0)
+            self.load()
+            self.f_fix.pack(side='bottom', fill='x', before=self.canvas)
             self.tabs.select(self.t_screen)
             self.say('done_check')
         else:
@@ -535,7 +586,76 @@ class App:
             self.tabs.select(self.t_result)
             self.say('done_read', (out,))
 
+    # -- corrections
+
+    def pen_down(self, e) -> None:
+        if self.image is not None and not self.job:
+            self.pen = (e.x, e.y)
+            self.canvas.delete('pen')
+            self.canvas.create_rectangle(e.x, e.y, e.x, e.y, outline='#ffffff', width=2, dash=(4, 3), tags='pen')
+
+    def pen_move(self, e) -> None:
+        if self.pen:
+            self.canvas.coords('pen', *self.pen, e.x, e.y)
+
+    def pen_up(self, e) -> None:
+        if not self.pen:
+            return
+        (a, b), self.pen = self.pen, None
+        x0, y0, z = self.place
+        if min(abs(e.x - a), abs(e.y - b)) < 4:                      # only a click
+            return self.canvas.delete('pen')
+        x = sorted((v - x0) / z for v in (a, e.x))
+        y = sorted((v - y0) / z for v in (b, e.y))
+        self.fix((x[0], y[0], x[1], y[1]))
+
+    def fix(self, box: tuple | None) -> None:
+        """Correct the part that is chosen in the list. ``box`` in video pixels; None: the part is not on the screen."""
+        if self.job or not self.checked:
+            return
+        self.asked, layout = self.checked
+        self.part = FIXABLE[self.c_part.current()]
+        with open(layout, encoding='utf-8') as f:
+            old = f.read()
+        p = self.pictures[self.at]
+        self.kept = layout, old, p, open(p, 'rb').read() if os.path.isfile(p) else b'', self.at
+        self.absent = box is None
+        self.launch('fix', fix_arguments(*self.asked, layout, self.at + 1, self.part, box, self.v_snap.get()))
+
+    def fix_done(self, code: int, stopped: bool) -> None:
+        self.canvas.delete('pen')
+        if code or stopped:
+            self.put_back(self.kept)
+            self.say('undone' if stopped else 'bad_box' if any('in this box' in s or 'too small' in s for s in self.log) else 'failed', (self.part,))
+        else:
+            self.before.append(self.kept)
+            self.load()
+            self.say('removed' if self.absent else 'fixed' if any('found near the box' in s for s in self.log) else 'as_drawn', (self.part,))
+        self.b_undo.configure(state='normal' if self.before else 'disabled')
+
+    def put_back(self, kept: tuple) -> None:
+        layout, old, p, picture, self.at = kept
+        with open(layout, 'w', encoding='utf-8') as f:
+            f.write(old)
+        with open(p, 'wb') as f:
+            f.write(picture)
+        self.load()
+
+    def undo(self) -> None:
+        if self.before and not self.job:
+            self.put_back(self.before.pop())
+            self.b_undo.configure(state='normal' if self.before else 'disabled')
+            self.say('undone')
+
     # -- what was found
+
+    def load(self) -> None:
+        """Read the layout file of the last check again."""
+        out = self.checked[1]
+        with open(out, encoding='utf-8') as f:
+            self.found = [{k: bool(v.get('found')) for k, v in p['parts'].items()} for p in json.load(f)['layouts']]
+        self.pictures = [f'{os.path.splitext(out)[0]}{i + 1}.png' for i in range(len(self.found))]
+        self.turn(0)
 
     def turn(self, n: int) -> None:
         self.at = (self.at + n) % max(1, len(self.pictures))
@@ -543,6 +663,7 @@ class App:
         import numpy as np
         p = self.pictures[self.at]
         self.image = cv2.imdecode(np.fromfile(p, np.uint8), cv2.IMREAD_COLOR) if os.path.isfile(p) else None
+        self.turned += 1
         self.b_picture.pack(side='right', pady=(6, 0))
         if len(self.pictures) > 1:
             self.b_next.pack(side='right')
@@ -554,23 +675,30 @@ class App:
 
     image = None
     drawn = None
+    turned = 0
+
+    place = (0., 0., 1.)                                             # left, top and size of the picture on the canvas
 
     def draw(self) -> None:
+        w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         if self.image is None:
-            self.canvas.configure(text=self.tr['screen_empty'])
+            self.canvas.delete('all')
+            self.canvas.create_text(w / 2, h / 2, text=self.tr['screen_empty'], fill='#dddddd', width=max(100, w - 40))
             return
-        w, h = self.canvas.winfo_width() - 4, self.canvas.winfo_height() - 4
         f = self.found[self.at]
         s = '\n'.join(f"{self.tr[k]}: {', '.join(self.tr[n] for n in TEXT['en'] if f.get(n) is v)}" for k, v in (('found', True), ('missing', False)) if v in f.values())
         self.l_parts.configure(text=s + (f'  ({self.at + 1} / {len(self.pictures)})' if len(self.pictures) > 1 else ''))
-        if w < 50 or h < 50 or self.drawn == (self.at, w, h, id(self.image)):
+        if w < 50 or h < 50 or self.drawn == (w, h, self.turned):
             return
         import cv2
-        self.drawn = (self.at, w, h, id(self.image))
-        z = min(w / self.image.shape[1], h / self.image.shape[0], 1.)
+        self.drawn = (w, h, self.turned)
+        H, W = self.image.shape[:2]
+        z = min(w / W, h / H, 1.)
         q = cv2.resize(self.image, None, fx=z, fy=z, interpolation=cv2.INTER_AREA) if z < 1 else self.image
         self.photo = self.tk.PhotoImage(data=cv2.imencode('.png', q)[1].tobytes())
-        self.canvas.configure(image=self.photo, text='')
+        self.place = ((w - q.shape[1]) // 2, (h - q.shape[0]) // 2, z)
+        self.canvas.delete('all')
+        self.canvas.create_image(*self.place[:2], image=self.photo, anchor='nw')
 
     def show_result(self) -> None:
         self._write(self.w_result, summary_text(self.read, self.tr) if self.result else self.tr['result_empty'])
@@ -589,6 +717,7 @@ def main() -> int:
         except (OSError, AttributeError):
             pass
     root = tk.Tk()
+    root.geometry(f'{min(1000, root.winfo_screenwidth() - 80)}x{min(860, root.winfo_screenheight() - 120)}')      # room for the picture
     App(root)
     root.mainloop()
     return 0
