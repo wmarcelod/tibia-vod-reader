@@ -1,0 +1,598 @@
+"""A simple window for the program: ``tibia-vod gui`` or ``tibia-vod-gui``.
+
+The window only starts the command line program in another process and shows what it says, so both always give the same result.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import locale
+import os
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+from collections import Counter
+
+from .cli import seconds
+
+_FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+LANGUAGES = {'en': 'English', 'pt': 'Português'}
+
+TEXT = {
+    'en': {
+        'title': 'Tibia VOD reader',
+        'video': 'Video', 'choose': 'Choose…', 'video_help': 'A video file, or a Twitch or YouTube address.',
+        'from': 'From', 'to': 'to', 'time_help': 'For example 1:18:00. Leave empty to read the whole video.',
+        'folder': 'Save in', 'me': 'Character', 'me_help': 'Only when the program does not find the name by itself.',
+        'client': 'Use the Tibia installed on this computer (creature names and map)', 'jobs': 'Processes',
+        'check': 'Check the screen', 'read': 'Read the video', 'stop': 'Stop', 'open': 'Open the folder', 'picture': 'Open the picture',
+        'tab_screen': 'Screen', 'tab_result': 'Result', 'tab_log': 'Messages',
+        'screen_empty': '“Check the screen” shows here what the program found.',
+        'result_empty': 'The summary appears here after “Read the video”.',
+        'ready': 'Choose a video.', 'starting': 'Starting…', 'downloading': 'Downloading the video…',
+        'looking': 'Looking for the parts of the screen…', 'learning': 'Learning the names, part {0} of {1}…',
+        'reading': 'Reading: {0} of {1}.', 'left': 'About {0} left.',
+        'done_check': 'Done. See if the coloured boxes are in the right places, then read the video.',
+        'done_read': 'Done. The result is in {0}', 'stopped': 'Stopped. The result is not complete.', 'failed': 'It did not work: {0}',
+        'no_video': 'Choose a video file or give an address first.', 'no_file': 'There is no file with this name:\n{0}',
+        'bad_time': 'This is not a time: {0}\nUse 95, 1:35 or 0:01:35.', 'bad_range': 'The end must be after the start.',
+        'whole': 'Without an end, the program downloads the video to its end. That can be many gigabytes.\n\nGo on?',
+        'replace': 'This file is already there:\n{0}\n\nReplace it?', 'quit': 'The program is still working. Stop and close?',
+        'no_ffmpeg': 'ffmpeg was not found. Install it and put it on the PATH.', 'no_client': 'No game client was found in this video.',
+        'no_ytdlp': 'yt-dlp was not found. Install it (pip install yt-dlp) to use an address.',
+        'video_files': 'Video files', 'all_files': 'All files',
+        'found': 'Found', 'missing': 'Not found',
+        'no_window': 'The game window was not found, so the result has no creatures on the map. Try a longer range in which the character walks.',
+        's_time': 'Time read', 's_me': 'Own character', 's_players': 'Players', 's_monsters': 'Monsters', 's_spells': 'Own spells',
+        's_hp': 'Lowest health', 's_hidden': 'Client not visible', 's_unknown': 'not found',
+        'game_window': 'game window', 'minimap': 'minimap', 'equipment': 'equipment', 'hp': 'health', 'mana': 'mana', 'action_bars': 'action bars',
+        'cooldowns': 'cooldowns', 'party_list': 'party list', 'battle_list': 'battle list', 'chat': 'chat', 'panels': 'panels',
+    },
+    'pt': {
+        'title': 'Leitor de VODs de Tibia',
+        'video': 'Vídeo', 'choose': 'Escolher…', 'video_help': 'Um arquivo de vídeo, ou um endereço da Twitch ou do YouTube.',
+        'from': 'De', 'to': 'até', 'time_help': 'Por exemplo 1:18:00. Deixe vazio para ler o vídeo inteiro.',
+        'folder': 'Salvar em', 'me': 'Personagem', 'me_help': 'Só quando o programa não acha o nome sozinho.',
+        'client': 'Usar o Tibia instalado neste computador (nomes das criaturas e mapa)', 'jobs': 'Processos',
+        'check': 'Conferir a tela', 'read': 'Ler o vídeo', 'stop': 'Parar', 'open': 'Abrir a pasta', 'picture': 'Abrir a imagem',
+        'tab_screen': 'Tela', 'tab_result': 'Resultado', 'tab_log': 'Mensagens',
+        'screen_empty': '“Conferir a tela” mostra aqui o que o programa achou.',
+        'result_empty': 'O resumo aparece aqui depois de “Ler o vídeo”.',
+        'ready': 'Escolha um vídeo.', 'starting': 'Começando…', 'downloading': 'Baixando o vídeo…',
+        'looking': 'Procurando as partes da tela…', 'learning': 'Aprendendo os nomes, parte {0} de {1}…',
+        'reading': 'Lendo: {0} de {1}.', 'left': 'Faltam cerca de {0}.',
+        'done_check': 'Pronto. Veja se as caixas coloridas estão nos lugares certos e depois leia o vídeo.',
+        'done_read': 'Pronto. O resultado está em {0}', 'stopped': 'Parado. O resultado não está completo.', 'failed': 'Não funcionou: {0}',
+        'no_video': 'Primeiro escolha um arquivo de vídeo ou informe um endereço.', 'no_file': 'Não existe arquivo com este nome:\n{0}',
+        'bad_time': 'Isto não é um tempo: {0}\nUse 95, 1:35 ou 0:01:35.', 'bad_range': 'O fim precisa ser depois do começo.',
+        'whole': 'Sem o fim do trecho, o programa baixa o vídeo até o final. Podem ser muitos gigabytes.\n\nContinuar?',
+        'replace': 'Este arquivo já existe:\n{0}\n\nSubstituir?', 'quit': 'O programa ainda está trabalhando. Parar e fechar?',
+        'no_ffmpeg': 'O ffmpeg não foi encontrado. Instale-o e coloque-o no PATH.', 'no_client': 'Nenhum cliente do jogo foi encontrado neste vídeo.',
+        'no_ytdlp': 'O yt-dlp não foi encontrado. Instale-o (pip install yt-dlp) para usar um endereço.',
+        'video_files': 'Arquivos de vídeo', 'all_files': 'Todos os arquivos',
+        'found': 'Encontrado', 'missing': 'Não encontrado',
+        'no_window': 'A janela do jogo não foi encontrada, então o resultado não tem as criaturas no mapa. Tente um trecho mais longo, em que o personagem ande.',
+        's_time': 'Tempo lido', 's_me': 'Personagem', 's_players': 'Jogadores', 's_monsters': 'Monstros', 's_spells': 'Magias próprias',
+        's_hp': 'Menor vida', 's_hidden': 'Cliente não visível', 's_unknown': 'não encontrado',
+        'game_window': 'janela do jogo', 'minimap': 'minimapa', 'equipment': 'equipamento', 'hp': 'vida', 'mana': 'mana', 'action_bars': 'barras de ação',
+        'cooldowns': 'cooldowns', 'party_list': 'lista da party', 'battle_list': 'battle list', 'chat': 'chat', 'panels': 'painéis',
+    },
+}
+
+
+# -- without a window --------------------------------------------------------------------------------------------------------
+
+def clock(t: float) -> str:
+    t = int(round(t))
+    return f'{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}' if t >= 3600 else f'{t // 60}:{t % 60:02d}'
+
+
+def is_address(v: str) -> bool:
+    return bool(re.match(r'https?://', v))
+
+
+def out_file(video: str, folder: str, start: float | None, end: float | None) -> str:
+    """The result of a video file; the range is part of the name, so that two ranges do not replace each other."""
+    n = os.path.splitext(os.path.basename(video))[0]
+    if start or end:
+        n += f'_{int(start or 0)}-{int(end) if end else "end"}'
+    return os.path.join(folder, n + '.jsonl')
+
+
+def arguments(cmd: str, video: str, folder: str, start: float | None = None, end: float | None = None, me: str = '', client: bool = True,
+              jobs: int = 2, layout: str | None = None) -> list[str]:
+    """Arguments of the command line program. ``layout``: file of an earlier check of the same range."""
+    a = ['read' if layout and cmd == 'run' else cmd, video, '--dir', folder]
+    if start:
+        a += ['--start', f'{start:g}']
+    if end:
+        a += ['--end', f'{end:g}']
+    if not is_address(video):
+        o = out_file(video, folder, start, end)
+        a += ['-o', os.path.splitext(o)[0] + '.layout.json' if cmd == 'layout' else o]
+    if cmd == 'run':
+        a += ['-j', str(jobs)] + (['--layout', layout] if layout else []) + (['--me', me] if me else []) + ([] if client else ['--no-client'])
+    return a
+
+
+def progress(line: str, start: float, end: float | None) -> tuple[str, tuple, float | None] | None:
+    """One line of the program -> (text key, values for it, part that is done or None when it is not known)."""
+    if line.startswith('downloading to '):
+        return 'downloading', (), None
+    if line.startswith('looking for the parts'):
+        return 'looking', (), None
+    m = re.match(r'part (\d+) of (\d+): ', line)
+    if m:
+        return 'learning', m.groups(), None
+    m = re.match(r'\s*(\d+) / (\d+) s\s+\(([\d.]+) x real time\)', line)
+    if m:
+        t, b, v = float(m[1]), end or float(m[2]), float(m[3])
+        return 'reading', (clock(t - start), clock(b - start), (b - t) / v if v else None), min(1., max(0., (t - start) / max(1., b - start)))
+    return None
+
+
+def error_text(lines: list[str], tr: dict) -> str:
+    """The last message of the program, in the language of the window when it is a known one."""
+    e = next((s for s in reversed(lines) if s.startswith('tibia-vod: ')), lines[-1] if lines else '?').removeprefix('tibia-vod: ')
+    for k, v in (('was found in this video', 'no_client'), ('yt-dlp was not found', 'no_ytdlp'), ('ffmpeg was not found', 'no_ffmpeg'), ('ffprobe was not found', 'no_ffmpeg')):
+        if k in e:
+            return tr[v]
+    return e
+
+
+def summary(path: str) -> dict:
+    """What the window shows about a result file."""
+    r = {'time': 0., 'me': None, 'players': [], 'monsters': Counter(), 'spells': Counter(), 'hp': None, 'hidden': 0., 'missing': None}
+    with open(path, encoding='utf-8') as f:
+        for s in f:
+            q = json.loads(s)
+            k = q['type']
+            if k == 'meta':
+                r['time'] = q['end'] - q['start']
+            elif k == 'layout':
+                r['me'] = q['me'] or r['me']
+                r['players'] += [n for n in q['players'] if n not in r['players'] and n != q['me']]
+                lost = {n for n, v in q['available'].items() if not v}
+                r['missing'] = lost if r['missing'] is None else r['missing'] & lost
+            elif k == 'gap':
+                r['hidden'] += q['end'] - q['t']
+            elif k == 'cast' and q['who'] == r['me']:
+                r['spells'][q['spell']] += 1
+            elif k == 'frame':
+                r['monsters'].update({c['name'] for c in q.get('creatures', []) if c['kind'] == 'monster' and c['name']})
+                h = (q.get('self') or {}).get('hp_pct')
+                if h is not None and (r['hp'] is None or h < r['hp']):
+                    r['hp'] = h
+    r['missing'] = r['missing'] or set()
+    return r
+
+
+def summary_text(r: dict, tr: dict) -> str:
+    def some(c: Counter, n=12):
+        return ', '.join(f'{k} ({v})' if c is r['spells'] else str(k) for k, v in c.most_common(n)) + (' …' if len(c) > n else '')
+    L = [(tr['s_time'], clock(r['time'])), (tr['s_me'], r['me'] or tr['s_unknown'])]
+    L += [(tr['s_players'], ', '.join(r['players']))] if r['players'] else []
+    L += [(tr['s_monsters'], some(r['monsters']) or tr['s_unknown'])] if 'game_window' not in r['missing'] else []
+    L += [(tr['s_spells'], some(r['spells']))] if r['spells'] else []
+    L += [(tr['s_hp'], f"{r['hp']:.0f} %")] if r['hp'] is not None else []
+    L += [(tr['s_hidden'], clock(r['hidden']))] if r['hidden'] >= 1 else []
+    L += [(tr['missing'], ', '.join(tr[k] for k in TEXT['en'] if k in r['missing']))] if r['missing'] else []
+    return '\n'.join(f'{a}: {b}' for a, b in L) + (f"\n\n{tr['no_window']}" if 'game_window' in r['missing'] else '')
+
+
+def language() -> str:
+    try:
+        n = (locale.getlocale()[0] or os.environ.get('LANG') or '').lower()
+    except ValueError:
+        n = ''
+    return 'pt' if n.startswith(('pt', 'portug')) else 'en'
+
+
+def _python() -> str:
+    """python.exe also when the window was started with pythonw.exe: the programs that it starts must not open a console."""
+    d, n = os.path.split(sys.executable)
+    p = os.path.join(d, n.lower().replace('pythonw', 'python'))
+    return p if n.lower().startswith('pythonw') and os.path.isfile(p) else sys.executable
+
+
+class Job:
+    """The command line program in another process. ``lines`` gives its messages, then its exit code (a number)."""
+
+    def __init__(self, args: list[str]):
+        self.lines: queue.Queue = queue.Queue()
+        self.p = subprocess.Popen([_python(), '-m', 'tibia_vod_reader', *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding='utf-8', errors='replace', env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONUNBUFFERED': '1'},
+                                  creationflags=_FLAGS, start_new_session=os.name != 'nt')
+        threading.Thread(target=self._listen, daemon=True).start()
+
+    def _listen(self) -> None:
+        for s in self.p.stdout:
+            self.lines.put(s.rstrip())
+        self.lines.put(self.p.wait())
+
+    def stop(self) -> None:
+        """End the program and everything that it started (reading processes, ffmpeg, yt-dlp)."""
+        if self.p.poll() is not None:
+            return
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(self.p.pid), '/T', '/F'], capture_output=True, creationflags=_FLAGS)
+        else:
+            os.killpg(self.p.pid, signal.SIGTERM)
+
+
+def show_folder(path: str) -> None:
+    """Open the folder of a file, or a file, with the program that the system uses for it."""
+    if os.name == 'nt':
+        os.startfile(path)                                           # noqa: S606
+    else:
+        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', path])
+
+
+# -- the window --------------------------------------------------------------------------------------------------------------
+
+class App:
+    def __init__(self, root, lang: str | None = None):
+        import tkinter as tk
+        from tkinter import ttk
+        self.tk, self.root = tk, root
+        self.lang = lang or language()
+        self.texts: list[tuple] = []                                 # (widget, key): changed when the language changes
+        self.job: Job | None = None
+        self.checked: tuple | None = None                            # (what was asked, layout file) of the last check
+        self.log: list[str] = []
+        self.pictures: list[str] = []
+        self.at = 0
+        self.result: str | None = None
+        self.status: tuple = ('ready', ())
+        v = next((p for p in (os.path.join(os.path.expanduser('~'), n) for n in ('Videos', 'Movies', '')) if os.path.isdir(p)), '.')
+        self.v_video, self.v_from, self.v_to, self.v_me = (tk.StringVar() for _ in range(4))
+        self.v_folder = tk.StringVar(value=os.path.normpath(v))
+        self.v_client = tk.BooleanVar(value=True)
+        cpu = os.cpu_count() or 2
+        self.v_jobs = tk.IntVar(value=max(1, min(4, cpu // 2)))
+
+        root.minsize(720, 560)
+        m = ttk.Frame(root, padding=12)
+        m.pack(fill='both', expand=True)
+        m.columnconfigure(1, weight=1)
+        m.rowconfigure(9, weight=1)
+        grey = {'foreground': '#666666'}
+
+        def label(key, row, **k):
+            w = ttk.Label(m, **k)
+            w.grid(row=row, column=0, sticky='w', padx=(0, 10), pady=3)
+            self.texts.append((w, key))
+
+        def keyed(w, key):
+            self.texts.append((w, key))
+            return w
+
+        label('video', 0)
+        self.e_video = ttk.Entry(m, textvariable=self.v_video)
+        self.e_video.grid(row=0, column=1, sticky='ew', pady=3)
+        keyed(ttk.Button(m, command=self.choose_video), 'choose').grid(row=0, column=2, padx=(8, 0))
+        keyed(ttk.Label(m, **grey), 'video_help').grid(row=1, column=1, sticky='w')
+
+        label('from', 2)
+        f = ttk.Frame(m)
+        f.grid(row=2, column=1, columnspan=2, sticky='ew', pady=3)
+        ttk.Entry(f, textvariable=self.v_from, width=9).pack(side='left')
+        keyed(ttk.Label(f), 'to').pack(side='left', padx=8)
+        ttk.Entry(f, textvariable=self.v_to, width=9).pack(side='left')
+        keyed(ttk.Label(f, **grey), 'time_help').pack(side='left', padx=10)
+
+        label('folder', 3)
+        ttk.Entry(m, textvariable=self.v_folder).grid(row=3, column=1, sticky='ew', pady=3)
+        keyed(ttk.Button(m, command=self.choose_folder), 'choose').grid(row=3, column=2, padx=(8, 0))
+
+        label('me', 4)
+        f = ttk.Frame(m)
+        f.grid(row=4, column=1, columnspan=2, sticky='ew', pady=3)
+        ttk.Entry(f, textvariable=self.v_me, width=24).pack(side='left')
+        keyed(ttk.Label(f, **grey), 'me_help').pack(side='left', padx=10)
+
+        f = ttk.Frame(m)
+        f.grid(row=5, column=1, columnspan=2, sticky='ew', pady=3)
+        keyed(ttk.Checkbutton(f, variable=self.v_client), 'client').pack(side='left')
+        ttk.Spinbox(f, from_=1, to=cpu, textvariable=self.v_jobs, width=4).pack(side='right')
+        keyed(ttk.Label(f), 'jobs').pack(side='right', padx=6)
+
+        f = ttk.Frame(m)
+        f.grid(row=6, column=0, columnspan=3, sticky='ew', pady=(10, 6))
+        self.b_check = keyed(ttk.Button(f, command=lambda: self.start('layout')), 'check')
+        self.b_read = keyed(ttk.Button(f, command=lambda: self.start('run')), 'read')
+        self.b_stop = keyed(ttk.Button(f, command=self.stop, state='disabled'), 'stop')
+        for b in (self.b_check, self.b_read, self.b_stop):
+            b.pack(side='left', padx=(0, 8), ipadx=6)
+        self.c_lang = ttk.Combobox(f, values=list(LANGUAGES.values()), state='readonly', width=10)
+        self.c_lang.set(LANGUAGES[self.lang])
+        self.c_lang.bind('<<ComboboxSelected>>', lambda _: self.set_language(list(LANGUAGES)[self.c_lang.current()]))
+        self.c_lang.pack(side='right')
+        keyed(ttk.Button(f, command=self.open_folder), 'open').pack(side='right', padx=8)
+
+        self.bar = ttk.Progressbar(m, maximum=1.)
+        self.bar.grid(row=7, column=0, columnspan=3, sticky='ew')
+        self.l_status = ttk.Label(m, wraplength=690)
+        self.l_status.grid(row=8, column=0, columnspan=3, sticky='w', pady=(4, 8))
+
+        self.tabs = ttk.Notebook(m)
+        self.tabs.grid(row=9, column=0, columnspan=3, sticky='nsew')
+        self.t_screen, self.t_result, self.t_log = (ttk.Frame(self.tabs, padding=6) for _ in range(3))
+        for t in (self.t_screen, self.t_result, self.t_log):
+            self.tabs.add(t)
+        f = ttk.Frame(self.t_screen)
+        f.pack(side='bottom', fill='x')
+        self.b_picture = keyed(ttk.Button(f, command=lambda: show_folder(self.pictures[self.at])), 'picture')
+        self.b_next = ttk.Button(f, text='>', width=3, command=lambda: self.turn(1))
+        self.b_back = ttk.Button(f, text='<', width=3, command=lambda: self.turn(-1))
+        self.l_parts = ttk.Label(f, wraplength=600, justify='left')
+        self.l_parts.pack(side='left', pady=(6, 0))
+        self.canvas = tk.Label(self.t_screen, bg='#202020', fg='#dddddd')
+        self.canvas.pack(fill='both', expand=True)
+        self.canvas.bind('<Configure>', lambda _: self.draw())
+        self.w_result, self.w_log = (tk.Text(t, wrap='word', height=8, relief='flat', state='disabled', font='TkDefaultFont') for t in (self.t_result, self.t_log))
+        for w in (self.w_result, self.w_log):
+            s = ttk.Scrollbar(w.master, command=w.yview)
+            w.configure(yscrollcommand=s.set)
+            s.pack(side='right', fill='y')
+            w.pack(side='left', fill='both', expand=True)
+        root.bind('<Configure>', lambda e: e.widget is root and self.l_status.configure(wraplength=max(300, e.width - 30)))
+        root.protocol('WM_DELETE_WINDOW', self.close)
+        self.set_language(self.lang)
+        if not (shutil.which('ffmpeg') or os.environ.get('TIBIA_VOD_FFMPEG')):
+            self.say('no_ffmpeg')
+
+    # -- texts
+
+    @property
+    def tr(self) -> dict:
+        return TEXT[self.lang]
+
+    def set_language(self, lang: str) -> None:
+        self.lang = lang
+        self.root.title(self.tr['title'])
+        for w, k in self.texts:
+            w.configure(text=self.tr[k])
+        for t, k in ((self.t_screen, 'tab_screen'), (self.t_result, 'tab_result'), (self.t_log, 'tab_log')):
+            self.tabs.tab(t, text=self.tr[k])
+        self.say(*self.status)
+        self.draw()
+        self.show_result()
+
+    def say(self, key: str, values: tuple = ()) -> None:
+        self.status = (key, values)
+        if key == 'reading':
+            s = self.tr[key].format(*values[:2]) + (' ' + self.tr['left'].format(clock(values[2])) if values[2] else '')
+        elif key == 'failed':
+            s = self.tr[key].format(error_text(self.log, self.tr))
+        else:
+            s = self.tr[key].format(*values)
+        self.l_status.configure(text=s)
+
+    def _write(self, w, text: str, add: bool = False) -> None:
+        w.configure(state='normal')
+        if not add:
+            w.delete('1.0', 'end')
+        w.insert('end', text)
+        w.see('end' if add else '1.0')
+        w.configure(state='disabled')
+
+    # -- buttons
+
+    def choose_video(self) -> None:
+        from tkinter import filedialog
+        p = filedialog.askopenfilename(filetypes=[(self.tr['video_files'], '*.mp4 *.mkv *.webm *.mov *.avi *.ts *.flv'), (self.tr['all_files'], '*')])
+        if p:
+            self.v_video.set(os.path.normpath(p))
+            self.v_folder.set(os.path.dirname(os.path.normpath(p)))
+
+    def choose_folder(self) -> None:
+        from tkinter import filedialog
+        p = filedialog.askdirectory(initialdir=self.v_folder.get())
+        if p:
+            self.v_folder.set(os.path.normpath(p))
+
+    def open_folder(self) -> None:
+        p = os.path.dirname(self.result) if self.result else self.v_folder.get()
+        if os.path.isdir(p):
+            show_folder(p)
+
+    def ask(self) -> tuple | None:
+        """The fields -> (video, folder, start, end), or None after a message when something is wrong."""
+        from tkinter import messagebox
+
+        def wrong(key, *v):
+            messagebox.showwarning(self.tr['title'], self.tr[key].format(*v))
+        video = self.v_video.get().strip().strip('"')
+        folder = os.path.normpath(self.v_folder.get().strip() or '.')
+        if not video:
+            return wrong('no_video')
+        if not is_address(video) and not os.path.isfile(video):
+            return wrong('no_file', video)
+        t = []
+        for v in (self.v_from, self.v_to):
+            s = v.get().strip()
+            try:
+                t.append(seconds(s) if s else None)
+            except argparse.ArgumentTypeError:
+                return wrong('bad_time', s)
+        if t[1] is not None and t[1] <= (t[0] or 0):
+            return wrong('bad_range')
+        return video, folder, *t
+
+    def start(self, cmd: str) -> None:
+        from tkinter import messagebox
+        q = self.ask()
+        if q is None or self.job:
+            return
+        video, folder, a, b = q
+        same = self.checked and self.checked[0] == q and os.path.isfile(self.checked[1])
+        if is_address(video) and not b and not same and not messagebox.askyesno(self.tr['title'], self.tr['whole']):
+            return
+        out = out_file(video, folder, a, b)
+        if cmd == 'run' and not is_address(video) and os.path.exists(out) and not messagebox.askyesno(self.tr['title'], self.tr['replace'].format(out)):
+            return
+        try:
+            jobs = max(1, self.v_jobs.get())
+        except self.tk.TclError:
+            jobs = 1
+        os.makedirs(folder, exist_ok=True)
+        self.cmd, self.asked, self.range = cmd, q, (a or 0., b)
+        self.log = []
+        self._write(self.w_log, '')
+        self.job = Job(arguments(cmd, video, folder, a, b, self.v_me.get().strip(), self.v_client.get(), jobs, self.checked[1] if same else None))
+        self.b_stop.configure(state='normal')
+        for w in (self.b_check, self.b_read):
+            w.configure(state='disabled')
+        self.waiting(True)
+        self.say('starting')
+        self.root.after(100, self.listen)
+
+    def stop(self) -> None:
+        if self.job:
+            self.stopping = True
+            self.job.stop()
+
+    def close(self) -> None:
+        from tkinter import messagebox
+        if self.job and not messagebox.askyesno(self.tr['title'], self.tr['quit']):
+            return
+        if self.job:
+            self.job.stop()
+        self.root.destroy()
+
+    # -- while the program works
+
+    stopping = False
+
+    def waiting(self, on: bool) -> None:
+        """A bar that moves without a value, for the steps of unknown length."""
+        self.bar.stop()
+        self.bar.configure(mode='indeterminate' if on else 'determinate', value=0)
+        if on:
+            self.bar.start(15)
+
+    def listen(self) -> None:
+        end = None
+        try:
+            while end is None:
+                s = self.job.lines.get_nowait()
+                if isinstance(s, int):
+                    end = s
+                    break
+                self.log.append(s)
+                self._write(self.w_log, s + '\n', add=True)
+                m = re.match(r'video: .* (\d+) s$', s)
+                if m:
+                    a, b = (0., None) if is_address(self.asked[0]) else self.range                       # a download has only the asked part
+                    self.range = a, min(b or float(m[1]), float(m[1]))
+                p = progress(s, *self.range)
+                if p:
+                    if p[2] is None:
+                        self.waiting(True)
+                    else:
+                        self.waiting(False)
+                        self.bar.configure(value=p[2])
+                    self.say(p[0], p[1])
+        except queue.Empty:
+            pass
+        if end is None:
+            self.root.after(100, self.listen)
+        else:
+            self.finish(end)
+
+    def finish(self, code: int) -> None:
+        self.job = None
+        self.waiting(False)
+        self.b_stop.configure(state='disabled')
+        for w in (self.b_check, self.b_read):
+            w.configure(state='normal')
+        stopped, self.stopping = self.stopping, False
+        if stopped:
+            return self.say('stopped')
+        out = self.log[-1] if self.log else ''
+        if code or not os.path.isfile(out):
+            self.tabs.select(self.t_log)
+            return self.say('failed')
+        self.bar.configure(value=1.)
+        if self.cmd == 'layout':
+            self.checked = (self.asked, out)
+            with open(out, encoding='utf-8') as f:
+                self.found = [{k: bool(v.get('found')) for k, v in p['parts'].items()} for p in json.load(f)['layouts']]
+            b = os.path.splitext(out)[0]
+            self.pictures = [f'{b}{i + 1}.png' for i in range(len(self.found))]
+            self.at = 0
+            self.turn(0)
+            self.tabs.select(self.t_screen)
+            self.say('done_check')
+        else:
+            self.result, self.read = out, summary(out)
+            self.show_result()
+            self.tabs.select(self.t_result)
+            self.say('done_read', (out,))
+
+    # -- what was found
+
+    def turn(self, n: int) -> None:
+        self.at = (self.at + n) % max(1, len(self.pictures))
+        import cv2
+        import numpy as np
+        p = self.pictures[self.at]
+        self.image = cv2.imdecode(np.fromfile(p, np.uint8), cv2.IMREAD_COLOR) if os.path.isfile(p) else None
+        self.b_picture.pack(side='right', pady=(6, 0))
+        if len(self.pictures) > 1:
+            self.b_next.pack(side='right')
+            self.b_back.pack(side='right')
+        else:
+            self.b_next.pack_forget()
+            self.b_back.pack_forget()
+        self.draw()
+
+    image = None
+    drawn = None
+
+    def draw(self) -> None:
+        if self.image is None:
+            self.canvas.configure(text=self.tr['screen_empty'])
+            return
+        w, h = self.canvas.winfo_width() - 4, self.canvas.winfo_height() - 4
+        f = self.found[self.at]
+        s = '\n'.join(f"{self.tr[k]}: {', '.join(self.tr[n] for n in TEXT['en'] if f.get(n) is v)}" for k, v in (('found', True), ('missing', False)) if v in f.values())
+        self.l_parts.configure(text=s + (f'  ({self.at + 1} / {len(self.pictures)})' if len(self.pictures) > 1 else ''))
+        if w < 50 or h < 50 or self.drawn == (self.at, w, h, id(self.image)):
+            return
+        import cv2
+        self.drawn = (self.at, w, h, id(self.image))
+        z = min(w / self.image.shape[1], h / self.image.shape[0], 1.)
+        q = cv2.resize(self.image, None, fx=z, fy=z, interpolation=cv2.INTER_AREA) if z < 1 else self.image
+        self.photo = self.tk.PhotoImage(data=cv2.imencode('.png', q)[1].tobytes())
+        self.canvas.configure(image=self.photo, text='')
+
+    def show_result(self) -> None:
+        self._write(self.w_result, summary_text(self.read, self.tr) if self.result else self.tr['result_empty'])
+
+
+def main() -> int:
+    try:
+        import tkinter as tk
+    except ImportError:
+        print('tibia-vod: tkinter was not found. On Linux, install the package python3-tk.', file=sys.stderr)
+        return 1
+    if os.name == 'nt':
+        try:
+            import ctypes
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)           # sharp text on scaled screens
+        except (OSError, AttributeError):
+            pass
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

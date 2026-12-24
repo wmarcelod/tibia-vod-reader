@@ -70,11 +70,15 @@ def _parser() -> argparse.ArgumentParser:
     common(q, 'output file (default: VIDEO.jsonl)')
     q.add_argument('--layout', required=True)
     reading(q)
+    s.add_parser('gui', help='open a simple window for all of this')
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
+    if a.cmd == 'gui':
+        from .gui import main as window
+        return window()
     say = (lambda *_: None) if a.quiet else (lambda *k: print(*k, file=sys.stderr, flush=True))
     for k in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
         os.environ.setdefault(k, '1')                                # for the processes that are started later: one thread each
@@ -87,6 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         base = os.path.splitext(path)[0]
         if a.cmd == 'layout':
             info = video.probe(path)
+            say('looking for the parts of the screen ...')
             L = pipeline.find_layouts(info, start, end, say=say)
             out = a.out or base + '.layout.json'
             if L:

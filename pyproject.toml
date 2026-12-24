@@ -20,6 +20,9 @@ test = ["pytest>=7"]
 [project.scripts]
 tibia-vod = "tibia_vod_reader.cli:main"
 
+[project.gui-scripts]
+tibia-vod-gui = "tibia_vod_reader.gui:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

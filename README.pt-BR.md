@@ -26,6 +26,20 @@ O cliente escreve os textos em Verdana Bold. Windows e macOS já têm essa fonte
 
 ## Uso
 
+### Janela
+
+```
+tibia-vod gui
+```
+
+![A janela](docs/window.png)
+
+Escolha um arquivo de vídeo ou cole um endereço, informe o trecho e aperte **Conferir a tela** para ver o que foi achado ou
+**Ler o vídeo** para gravar o resultado. A janela tem português e inglês e mostra um resumo curto no fim. O `tibia-vod-gui`
+abre sem o console. Ela tem as opções mais usadas; a linha de comando tem todas. No Linux é preciso o pacote `python3-tk`.
+
+### Linha de comando
+
 Um comando faz tudo:
 
 ```

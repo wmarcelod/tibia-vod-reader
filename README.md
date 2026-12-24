@@ -25,6 +25,20 @@ The client writes its text in Verdana Bold. Windows and macOS have this font. On
 
 ## Use
 
+### Window
+
+```
+tibia-vod gui
+```
+
+![The window](docs/window.png)
+
+Choose a video file or paste an address, give the range, and press **Check the screen** to see what was found or **Read the
+video** to write the result. The window is in English and Portuguese and shows a short summary at the end. `tibia-vod-gui`
+opens it without a console. It has the usual options; the command line has all of them. On Linux it needs the package `python3-tk`.
+
+### Command line
+
 One command does everything:
 
 ```

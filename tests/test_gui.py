@@ -1,0 +1,55 @@
+"""The parts of the window that work without a window."""
+import json
+import re
+
+from tibia_vod_reader import cli, gui
+
+
+def test_every_text_is_in_both_languages():
+    a, b = gui.TEXT['en'], gui.TEXT['pt']
+    assert a.keys() == b.keys()
+    for k in a:
+        assert re.findall(r'\{\d\}', a[k]) == re.findall(r'\{\d\}', b[k]), k
+
+
+def test_the_command_line_accepts_the_arguments_of_the_window():
+    p = cli._parser()
+    a = p.parse_args(gui.arguments('run', 'hunt.mp4', 'out', 60., 90.5, 'Some Knight', False, 3))
+    assert (a.cmd, a.start, a.end, a.me, a.no_client, a.jobs) == ('run', 60., 90.5, 'Some Knight', True, 3)
+    assert a.out.endswith('hunt_60-90.jsonl')
+    a = p.parse_args(gui.arguments('run', 'hunt.mp4', 'out', layout='x.json'))
+    assert (a.cmd, a.layout, a.start, a.no_client) == ('read', 'x.json', None, False)
+    a = p.parse_args(gui.arguments('layout', 'https://www.twitch.tv/videos/1', 'out', 60., 90.))
+    assert (a.cmd, a.dir, a.out) == ('layout', 'out', None)
+    assert p.parse_args(gui.arguments('layout', 'hunt.mp4', 'out')).out.endswith('hunt.layout.json')
+
+
+def test_messages_become_progress():
+    assert gui.progress('looking for the parts of the screen ...', 0., 60.) == ('looking', (), None)
+    assert gui.progress('part 1 of 2: 0-60 s, learning names ...', 0., 60.) == ('learning', ('1', '2'), None)
+    k, v, done = gui.progress('  40 / 70 s   (0.50 x real time)', 10., 70.)
+    assert k == 'reading' and v == ('0:30', '1:00', 60.) and done == .5
+    assert gui.progress('video: 1920x1080, 60 fps, 68 s', 0., None) is None
+
+
+def test_known_errors_are_translated():
+    tr = gui.TEXT['pt']
+    assert gui.error_text(['a', 'tibia-vod: no game client was found in this video'], tr) == tr['no_client']
+    assert gui.error_text(['tibia-vod: ffprobe was not found. Install ffmpeg and put it on the PATH.'], tr) == tr['no_ffmpeg']
+    assert gui.error_text(['tibia-vod: something else'], tr) == 'something else'
+
+
+def test_summary_of_a_result(tmp_path):
+    parts = dict.fromkeys(('game_window', 'minimap', 'chat'), True)
+    rec = [{'type': 'meta', 't': 0, 'start': 0, 'end': 65}, {'type': 'layout', 't': 0, 'me': 'Aya', 'players': ['Aya', 'Bo'], 'available': {**parts, 'chat': False}},
+           {'type': 'frame', 't': 0, 'self': {'hp_pct': 80.}, 'creatures': [{'name': 'Rat', 'kind': 'monster'}, {'name': 'Bo', 'kind': 'player'}]},
+           {'type': 'frame', 't': 1, 'self': None}, {'type': 'cast', 't': 1, 'who': 'Aya', 'spell': 'exura'}, {'type': 'cast', 't': 1, 'who': 'Bo', 'spell': 'exori'},
+           {'type': 'gap', 't': 2, 'end': 7}]
+    p = tmp_path / 'r.jsonl'
+    p.write_text('\n'.join(map(json.dumps, rec)), encoding='utf-8')
+    r = gui.summary(str(p))
+    assert (r['time'], r['me'], r['players'], dict(r['monsters']), dict(r['spells']), r['hp'], r['hidden'], r['missing']) == (65, 'Aya', ['Bo'], {'Rat': 1}, {'exura': 1}, 80., 5, {'chat'})
+    s = gui.summary_text(r, gui.TEXT['en'])
+    assert 'Time read: 1:05' in s and 'exura (1)' in s and gui.TEXT['en']['no_window'] not in s
+    r['missing'] = {'game_window'}
+    assert gui.TEXT['en']['no_window'] in gui.summary_text(r, gui.TEXT['en'])
