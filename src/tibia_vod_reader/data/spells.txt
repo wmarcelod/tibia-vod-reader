@@ -1,0 +1,195 @@
+# Spell words and cooldown in seconds, from the public spell library of the game (tibia.com). You can add lines.
+adana ani	2
+adana mort	2
+adana pox	2
+adeta sio	2
+adevo grav flam	2
+adevo grav pox	2
+adevo grav tera	2
+adevo grav vis	2
+adevo grav vita	2
+adevo ina	2
+adevo mas flam	2
+adevo mas grav flam	2
+adevo mas grav pox	2
+adevo mas grav vis	2
+adevo mas hur	2
+adevo mas pox	2
+adevo mas vis	2
+adevo res flam	2
+adito grav	2
+adito tera	2
+adori flam	2
+adori frigo	2
+adori gran mort	2
+adori mas flam	2
+adori mas frigo	2
+adori mas tera	2
+adori mas vis	2
+adori min vis	2
+adori san	2
+adori tera	2
+adori vis	2
+adura gran	2
+adura vita	2
+exana amp res	16
+exana flam	6
+exana ina	2
+exana kor	6
+exana mort	6
+exana pox	6
+exana vis	6
+exana vita	2
+exani hur	2
+exani tera	2
+exeta amp res	2
+exeta con	2
+exeta res	2
+exevo con	2
+exevo con flam	2
+exevo flam hur	4
+exevo frigo hur	4
+exevo fur frigo	6
+exevo fur tera	6
+exevo gran flam hur	4
+exevo gran frigo hur	4
+exevo gran mas flam	40
+exevo gran mas frigo	40
+exevo gran mas tera	40
+exevo gran mas vis	40
+exevo gran mort	1800
+exevo gran vis lux	6
+exevo infir con	2
+exevo infir flam hur	4
+exevo infir frigo hur	4
+exevo mas san	4
+exevo max mort	6
+exevo mort ora	6
+exevo pan	2
+exevo tempo mas san	26
+exevo tera hur	4
+exevo ulus frigo	22
+exevo ulus tera	22
+exevo vis hur	8
+exevo vis lux	4
+exiva	2
+exiva moe res	2
+exori	4
+exori amp kor	18
+exori amp pug	8
+exori amp vis	8
+exori con	2
+exori dir moe	4
+exori dir san	4
+exori flam	2
+exori frigo	2
+exori gran	6
+exori gran con	8
+exori gran flam	8
+exori gran frigo	8
+exori gran ico	30
+exori gran mas nia	24
+exori gran mas pug	16
+exori gran nia	8
+exori gran pug	60
+exori gran tera	8
+exori gran vis	8
+exori hur	6
+exori ico	6
+exori ico scu	4
+exori infir amp pug	20
+exori infir con	8
+exori infir min	6
+exori infir nia	8
+exori infir pug	2
+exori infir tera	2
+exori infir vis	2
+exori kor tempo	30
+exori mas	8
+exori mas amp pug	8
+exori mas nia	8
+exori mas pug	4
+exori mas res	10
+exori max flam	30
+exori max frigo	30
+exori max tera	30
+exori max vis	30
+exori med pug	4
+exori min	6
+exori min flam	2
+exori moe ico	2
+exori moe tempo	30
+exori mort	2
+exori nia	8
+exori pug	4
+exori san	2
+exori scu	6
+exori tera	2
+exori vis	2
+exura	1
+exura gran	1
+exura gran ico	120
+exura gran mas res	2
+exura gran san	1
+exura gran sio	60
+exura gran tio	1
+exura ico	2
+exura infir	1
+exura infir ico	2
+exura mas nia	12
+exura max vita	6
+exura med ico	2
+exura san	1
+exura sio	1
+exura tio sio	2
+exura vita	1
+utamo mas sio	2
+utamo tempo	2
+utamo tempo san	4
+utamo tio	600
+utamo vita	14
+utana vid	2
+utani gran hur	2
+utani hur	2
+utani tempo hur	2
+uteta flam	30
+uteta mort	30
+uteta res dru	7200
+uteta res eq	7200
+uteta res sac	7200
+uteta res tio	7200
+uteta res ven	7200
+uteta vis	30
+utevo gran lux	2
+utevo gran res dru	2
+utevo gran res eq	2
+utevo gran res sac	2
+utevo gran res tio	1800
+utevo gran res ven	2
+utevo grav san	32
+utevo lux	2
+utevo mas sio	300
+utevo nia	120
+utevo res	2
+utevo res ina	2
+utevo vis lux	2
+utito dru	10
+utito mas sio	2
+utito tempo	2
+utito tempo san	2
+utito virtu	10
+utori con	10
+utori flam	30
+utori hur	10
+utori kor	30
+utori mas sio	2
+utori mort	40
+utori pox	40
+utori san	40
+utori virtu	10
+utori vis	30
+utura	60
+utura gran	60
+utura mas sio	2
+utura sio	10
+utura tio	10
