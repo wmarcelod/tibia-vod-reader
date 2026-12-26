@@ -16,6 +16,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install .[test]
+      - run: pip install pyarrow pandas                           # Parquet and the examples of the documents; the other jobs test without them
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
       - run: python -m pytest -q -rs
   windows-package:
     runs-on: windows-latest

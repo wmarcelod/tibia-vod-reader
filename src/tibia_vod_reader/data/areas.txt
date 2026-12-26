@@ -1,0 +1,90 @@
+# Area of the spells and runes, with tabs between the columns: words (or item), place, rows, more.
+# Place: ``self`` around the caster, ``target`` around the target, ``front`` in front of the caster, ``one`` a single creature,
+#   ``chain`` a creature and others close to it.
+# Rows of ``self`` and ``target``: width of each row of tiles from north to south, the middle row is the one of the caster or target.  After ``-`` comes a
+#   hole in the middle.  Rows of ``front``: width at distance 0 (the row of the caster), 1, 2, ... in the direction in which he looks.
+# More: ``range`` in tiles from the caster to the target, ``targets`` the most creatures of a chain, ``jump`` tiles between creatures of a chain,
+#   ``element`` of the damage when the words do not say it (flam, frigo, vis, tera, san do),
+#   ``wide`` the rows of the same spell with a perk of the Wheel of Destiny: the reader finds out from the health bars which of the two a player has.
+# Source: reach, width and number of tiles from the public descriptions of the spells (tibiamonk.com, tibia.gg), written here in own words.  Where these
+#   say only the number of tiles, the shape is the usual circle or cone with that number.
+#   For the largest spells one public page has two sizes: exevo gran mas tera 84 and 101 tiles, exevo gran mas frigo 60 and 64, exevo gran mas flam 60 and
+#   73.  The smaller one is used here; it was not checked with effects on the floor.
+# Checked with the effects on the floor in a recorded hunt (casts with this shape of all casts whose effects were seen): exevo tera hur 61 of 63,
+#   exevo vis hur 8 of 8, exevo gran flam hur 13 of 25, exori gran 70 of 71, exori 8 of 8, exori scu 3 of 4, exori min 73 of 77, exori gran mas pug 21 of 23,
+#   exori mas pug 14 of 19.  The rows of these spells and of exori mas nia, exevo max mort (wide),
+#   exori dir moe, exori dir san, exori mas amp pug and exevo mort ora are the measured ones, also where a description says something else.  ``wide`` of
+#   exevo gran vis lux is the measured one of exevo max mort, and ``wide`` of exevo gran frigo hur is the shape that explained 11 recorded casts best.
+# Not here, so the reader says nothing about their area: exevo tempo mas san (it explodes 3 s later), curses (utori ...), fists and rare spells.
+# You can add lines.
+exevo flam hur	front	0 1 3 3 5
+exevo frigo hur	front	0 1 3 3 5
+exevo gran flam hur	front	0 1 3 3 5 5
+exevo gran frigo hur	front	0 1 3 3	wide=0,1,3,3,5
+exevo gran mas flam	self	1 3 5 7 9 11 9 7 5 3 1
+exevo gran mas frigo	self	1 3 5 7 9 11 9 7 5 3 1
+exevo gran mas tera	self	1 3 5 7 9 11 13 11 9 7 5 3 1
+exevo gran mas vis	self	1 3 5 7 9 11 13 11 9 7 5 3 1
+exevo gran vis lux	front	0 1 1 1 1 1 1 1 1	wide=0,3,3,3,3,3,3,3,3
+exevo infir flam hur	front	0 1 3 3 5
+exevo infir frigo hur	front	0 1 3 3 5
+exevo mas san	self	3 5 7 7 7 5 3
+exevo max mort	front	0 1 1 1 1 1 1	wide=0,3,3,3,3,3,3,3,3
+exevo mort ora	target	5 5 5 5 5	range=7
+exevo tera hur	front	0 1 1 3 3 3
+exevo ulus frigo	self	3 5 7 9 9 9 7 5 3 - 3 3 3
+exevo ulus tera	self	3 5 7 9 9 9 7 5 3 - 3 3 3
+exevo vis hur	front	0 1 1 3 3 3
+exevo vis lux	front	0 1 1 1 1 1
+exori	self	3 3 3
+exori dir moe	target	3 5 5 5 3	range=7
+exori dir san	target	3 5 5 5 3	range=7
+exori gran	self	3 3 3
+exori gran mas pug	front	3 5 3 3 1
+exori infir min	front	0 3
+exori mas	self	3 5 7 7 7 5 3
+exori mas amp pug	target	3 5 5 5 3	range=7
+exori mas nia	front	5 5 5 5 3
+exori mas pug	front	3 3 3 1
+exori min	front	3 3
+exori scu	self	3 3 3
+exura gran mas res	self	3 5 7 7 7 5 3
+exura mas nia	self	3 5 7 9 9 9 7 5 3
+avalanche rune	target	3 5 7 7 7 5 3	range=7 element=ice
+explosion rune	target	1 3 1	range=7
+great fireball rune	target	3 5 7 7 7 5 3	range=7 element=fire
+stone shower rune	target	3 5 7 7 7 5 3	range=7 element=earth
+sudden death rune	one		range=7
+thunderstorm rune	target	3 5 7 7 7 5 3	range=7 element=energy
+exevo fur frigo	chain		range=7 targets=7 jump=4
+exevo fur tera	chain		range=7 targets=6 jump=4
+exori amp kor	chain		range=5 targets=5 jump=2
+exori amp vis	chain		range=7 targets=3 jump=4
+exori gran mas nia	chain		range=2 targets=8 jump=2
+exori med pug	chain		range=5 targets=6 jump=2
+exori amp pug	one		range=7
+exori con	one		range=7
+exori flam	one		range=3
+exori frigo	one		range=3
+exori gran con	one		range=7
+exori gran flam	one		range=7
+exori gran frigo	one		range=7
+exori gran ico	one		range=1
+exori gran nia	one		range=7
+exori gran tera	one		range=7
+exori gran vis	one		range=7
+exori hur	one		range=5
+exori ico	one		range=1
+exori infir con	one		range=7
+exori infir tera	one		range=3
+exori infir vis	one		range=3
+exori max flam	one		range=7
+exori max frigo	one		range=7
+exori max tera	one		range=7
+exori max vis	one		range=7
+exori min flam	one		range=3
+exori moe ico	one		range=3
+exori mort	one		range=3
+exori san	one		range=4
+exori tera	one		range=3
+exori vis	one		range=3

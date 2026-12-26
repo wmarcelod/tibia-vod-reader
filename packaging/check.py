@@ -108,6 +108,14 @@ def main() -> None:
             lines = [json.loads(s) for s in f]
         assert lines[0]['type'] == 'meta' and lines[0]['version'] != 'dev' and lines[-1]['type'] == 'summary', (lines[0], lines[-1])
         print(len(lines), 'records, version', lines[0]['version'])
+        run('analyse', 'out.jsonl', '--html', 'out.report.html')     # the texts and the spell table are in the package
+        with open('out.report.html', encoding='utf-8') as f:
+            assert f.read().rstrip().endswith('</html>')
+        run('board', 'out.jsonl', '-o', 'out.board.html')            # the script of the page is in the package
+        with open('out.board.html', encoding='utf-8') as f:
+            assert f.read().rstrip().endswith('</html>')
+        run('tables', 'out.jsonl', '-o', 'out.tables')               # as CSV: pyarrow is not in the package
+        assert {f'{n}.csv' for n in ('sources', 'people', 'frames', 'positions', 'events', 'coverage')} < set(os.listdir('out.tables'))
         if '--window' in sys.argv:
             window(video, os.path.join(START, sys.argv[sys.argv.index('--window') + 1]))
         os.chdir(START)

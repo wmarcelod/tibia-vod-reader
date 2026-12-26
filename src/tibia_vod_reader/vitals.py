@@ -152,9 +152,9 @@ def choose(frames: list[np.ndarray], cands: list[dict], gl: Glyphs) -> dict | No
 
 
 def read(q: np.ndarray, v: dict, gl: Glyphs) -> dict:
-    """-> {'hp', 'hp_max', 'hp_pct', 'mana', 'mana_max', 'mana_pct', 'conf'} (missing values are None)."""
+    """-> {'hp', 'hp_max', 'hp_pct', 'hp_conf', 'mana', 'mana_max', 'mana_pct', 'mana_conf', 'conf'} (missing values are None).  ``conf`` is
+    the smaller one of the two."""
     out = {}
-    conf = []
     for k in ('hp', 'mana'):
         f = fill(q, v[k], k == 'mana', v.get('mirror', False))
         r = None
@@ -169,6 +169,24 @@ def read(q: np.ndarray, v: dict, gl: Glyphs) -> dict:
             c *= .5                                                 # number and bar do not agree
         if r and r[1] and r[0] > r[1]:
             c *= .3
-        conf.append(c)
-    out['conf'] = round(min(conf), 2)
+        out[k + '_conf'] = round(c, 2)
+    out['conf'] = min(out['hp_conf'], out['mana_conf'])
     return out
+
+
+def check(V: list[dict | None]) -> list[dict | None]:
+    """``V``: what ``read`` gave for the pictures of one part, in their order.  A number whose maximum was not read could not be compared with the bar there.
+    Here it is compared with the last maximum that was read before: a number that lost its digits is not sure.  -> the same list with new confidences."""
+    V = [v and dict(v) for v in V]
+    for k in ('hp', 'mana'):
+        full = None
+        for v in V:
+            if not v or v.get(k) is None:
+                continue
+            c = v.get(k + '_conf', 0)
+            if v[k + '_max']:
+                full = v[k + '_max'] if c >= .5 else full
+            elif full and v[k + '_pct'] is not None and abs(100 * v[k] / full - v[k + '_pct']) > 8:
+                v[k + '_conf'] = round(.5 * c, 2)
+                v['conf'] = min(v['hp_conf'], v['mana_conf'])
+    return V

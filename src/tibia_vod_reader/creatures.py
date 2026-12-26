@@ -65,10 +65,11 @@ def _template(gl: Glyphs, name: str) -> tuple[np.ndarray, np.ndarray, int, int]:
 
 
 class Names:
-    """Compact weights of every known name, for fast comparison at many positions."""
+    """Compact weights of every known name, for fast comparison at many positions.  ``at``: columns and rows between the usual place of the
+    letters over the bar and the place in this video, ``own``: columns of single names (:func:`tibia_vod_reader.bars.measure`)."""
 
-    def __init__(self, gl: Glyphs, names=()):
-        self.gl, self.full, self.few, self.parts = gl, {}, {}, {}
+    def __init__(self, gl: Glyphs, names=(), at: tuple[int, int] = (0, 0), own: dict[str, int] | None = None):
+        self.gl, self.full, self.few, self.parts, self.at, self.own = gl, {}, {}, {}, at, own or {}
         for n in names:
             self.add(n)
 
@@ -76,6 +77,7 @@ class Names:
         if name in self.full or not name:
             return
         t, m, dx, dy = _template(self.gl, name)
+        dx, dy = dx + self.own.get(name, self.at[0]), dy + self.at[1]
         y, x = np.nonzero(m > .15)
         self.full[name] = self._pack(t, m, y, x, dx, dy)
         k = max(1, len(y) // 110)
@@ -123,8 +125,8 @@ class Pad:
 
 
 class Reader:
-    def __init__(self, gl: Glyphs, names=(), thr: float = .60):
-        self.gl, self.names, self.thr = gl, Names(gl, names), thr
+    def __init__(self, gl: Glyphs, names=(), thr: float = .60, at: tuple[int, int] = (0, 0), own: dict[str, int] | None = None):
+        self.gl, self.names, self.thr, self.at = gl, Names(gl, names, at, own), thr, at
         self.soft = float(np.clip(((gl.scale.blur or 0) - .3) / .45, 0, 1))      # 0: sharp video, 1: the black lines are grey
         self.extra: dict[str, float] = {}                            # names that need a better score (short monster names)
         self.maybe: list[Label] = []                                 # weaker bars: good enough to learn names
@@ -136,7 +138,7 @@ class Reader:
         line = box(V, BAR_W)
         dev = np.sqrt(np.maximum(box(V * V, BAR_W) - line * line, 0))
         start = box(V, 3)
-        mn = G.min(axis=2).astype(np.float32)
+        mn = cv2.min(cv2.min(G[..., 0], G[..., 1]), G[..., 2]).astype(np.float32)
         sat = np.minimum(box(mn, 3) / (start + 1), box(mn, 7) / (box(V, 7) + 1))
         H, W = V.shape
         h, w = H - 4, W - 2
@@ -205,11 +207,16 @@ class Reader:
         return (len(r) < 4 or r.mean() < (.45 + .2 * self.soft) * mid) and V[min(H - 1, y + 1), max(0, x)] < (.62 + .2 * self.soft) * mid
 
     # -- frame ------------------------------------------------------------------------------------------------------
+    def see(self, G: np.ndarray) -> np.ndarray:
+        """Take this picture: brightness for all other steps."""
+        self.V = cv2.max(cv2.max(G[..., 0], G[..., 1]), G[..., 2]).astype(np.float32)
+        self.pad = Pad(self.V)
+        return self.V
+
     def read(self, G: np.ndarray, me: str | None = None, centre: tuple[float, float] | None = None,
              floor: float = .40) -> tuple[list[Label], list[Label]]:
         """-> (labels with a known name, real bars with an unreadable or unknown name)."""
-        V = cv2.max(cv2.max(G[..., 0], G[..., 1]), G[..., 2]).astype(np.float32)
-        self.V, self.pad = V, Pad(V)
+        V = self.see(G)
         P, q = self.bars(G, V)
         C = []
         for (y, x), b in zip(P, q):
@@ -262,6 +269,33 @@ class Reader:
                 L.append(o)
         return keep, L
 
+    def anywhere(self, G: np.ndarray, names: list[str]) -> list[Label]:
+        """Places where two dark lines can be a bar and the text above looks like one of the names, best first.  The bar itself can be covered."""
+        P, _ = self.bars(G, self.see(G))
+        ys, xs = P[:, 0], P[:, 1]
+        out = []
+        for n in names if len(P) else ():
+            I = np.nonzero(self.pad.score(self.names.few[n], ys, xs) >= self.thr - .12)[0]
+            for i, s in zip(I, self.pad.score(self.names.full[n], ys[I], xs[I])):
+                if s - self.extra.get(n, 0) >= self.thr:
+                    out.append(Label(n, int(xs[i]) + HALF, int(ys[i]), self._health(G, int(xs[i]), int(ys[i])), float(s)))
+        return sorted(out, key=lambda o: -o.conf)
+
+    def over(self, places: list[tuple[int, int]]) -> list[tuple[str, float]]:
+        """The whole name that looks most like the text over each of these bar corners (x, y), and how much; '?' when none does.  The shape
+        alone counts, not the brightness or the colour.  Call after :meth:`see`."""
+        names = list(self.names.full)
+        if not places or not names:
+            return [('?', 0.)] * len(places)
+        xs, ys = np.array(places).T
+        F = np.stack([self.pad.score(self.names.few[n], ys, xs) for n in names], 1)
+        out = []
+        for i in range(len(xs)):
+            z = sorted(((float(self.pad.score(self.names.full[n], ys[i:i + 1], xs[i:i + 1])[0]) - self.extra.get(n, 0), n)
+                        for n in (names[j] for j in np.argsort(-F[i])[:3])), reverse=True)
+            out.append((z[0][1], z[0][0]) if z[0][0] >= self.thr and (len(z) < 2 or z[0][0] - z[1][0] >= .05) else ('?', z[0][0]))
+        return out
+
     def _me(self, G, me, centre):
         """The own character is always in the middle: look for the name there also when the bar is covered."""
         gy, gx = np.mgrid[-9:10:2, -9:10:2]
@@ -291,6 +325,7 @@ class Reader:
             m, d, dx, dy = _template(self.gl, n)
             w = d.astype(np.float32)
             z = (m - float((m * w).sum() / w.sum())) * w
+            dx, dy = dx + self.names.own.get(n, self.at[0]), dy + self.at[1]
             r = cv2.matchTemplate(a, z.astype(np.float32), cv2.TM_CCORR)
             h, b = z.shape
             box = lambda I: I[h:, b:] - I[h:, :-b] - I[:-h, b:] + I[:-h, :-b]
@@ -441,30 +476,28 @@ class Reader:
     # -- unknown names ----------------------------------------------------------------------------------------------
     def spell(self, o: Label) -> Word | None:
         """Read the text above a bar letter by letter.  Call after :meth:`read`."""
-        best = None
-        x = int(o.cx) + Pad.N
-        for dy in (0, -1, 1):
-            y = int(o.y) - NAME_UP + dy + Pad.N
-            S = self.pad.a[y - ASCENT - 1:y + DESCENT + 1, x - SIDE:x + SIDE + 1]
-            c = S[1:ASCENT + 1, SIDE - 20:SIDE + 21]
-            hi = max(o.colour) if o.colour else float(np.percentile(c, 90))
-            hi = max(70., (.5 + .5 * self.soft) * hi + .5 * (1 - self.soft) * float(np.percentile(c, 90)))
-            lo = min(.5 * hi, float(np.percentile(c, 12)))
-            lo = (1 - self.soft) * lo + self.soft * .26 * hi         # soft video: the black contour is dark grey
-            r = _middle(read_words(np.clip((S - lo) / (hi - lo), 0, 1.15), self.gl, NAME_CHARS, keep=.2 - KEEP * self.soft,
-                                   prior=RARE), self.gl)
-            if r and (best is None or r.cost < best.cost):
-                best = r
-        return best
+        R = [r for r in (middle(self.words(o, dy), self.gl) for dy in (0, -1, 1)) if r]
+        return min(R, key=lambda r: r.cost) if R else None
+
+    def words(self, o: Label, dy: int = 0) -> list[Word]:
+        """The text in the rows above a bar; column ``SIDE`` is the middle of the name."""
+        x, y = int(o.cx) + self.at[0] + Pad.N, int(o.y) - NAME_UP + self.at[1] + dy + Pad.N
+        S = self.pad.a[y - ASCENT - 1:y + DESCENT + 1, x - SIDE:x + SIDE + 1]
+        c = S[1:ASCENT + 1, SIDE - 20:SIDE + 21]
+        hi = max(o.colour) if o.colour else float(np.percentile(c, 90))
+        hi = max(70., (.5 + .5 * self.soft) * hi + .5 * (1 - self.soft) * float(np.percentile(c, 90)))
+        lo = min(.5 * hi, float(np.percentile(c, 12)))
+        lo = (1 - self.soft) * lo + self.soft * .26 * hi             # soft video: the black contour is dark grey
+        return read_words(np.clip((S - lo) / (hi - lo), 0, 1.15), self.gl, NAME_CHARS, keep=.2 - KEEP * self.soft, prior=RARE)
 
     def strip(self, o: Label) -> np.ndarray:
-        """Small picture of the label, to compare it again later."""
-        x, y = int(o.cx) - HALF + Pad.N, int(o.y) + Pad.N
+        """Small picture of the label, to compare it again later.  The name is always at the same place in it."""
+        x, y = int(o.cx) + self.at[0] - HALF + Pad.N, int(o.y) + self.at[1] + Pad.N
         return self.pad.a[y - 20:y + 6, x - STRIP_X:x + BAR_W + STRIP_X].astype(np.uint8)
 
 
-def _middle(W: list[Word], gl: Glyphs) -> Word | None:
-    """The words that are centred on the bar; the others belong to labels at the sides."""
+def middle(W: list[Word], gl: Glyphs, wide: float = 3) -> Word | None:
+    """The words that are centred on the bar, up to ``wide`` columns beside it; the others belong to labels at the sides."""
     W = [w for w in W if w.text.strip("-.'")]
     best = None
     for i in range(len(W)):
@@ -472,7 +505,7 @@ def _middle(W: list[Word], gl: Glyphs) -> Word | None:
             if j > i and W[j].x0 - W[j - 1].x1 > gl.font.adv[' '] + 3:
                 break
             off = abs((W[i].x0 + W[j].x1) / 2 - SIDE)
-            if off <= 3 and (best is None or j - i > best[1] - best[0]):
+            if off <= wide and (best is None or j - i > best[1] - best[0]):
                 best = (i, j)
     if best is None:
         return None

@@ -1,7 +1,13 @@
-"""From frames to events: spell casts (one per cast, not one per frame) and creatures that are followed over time."""
+"""From frames to events: spell casts, one per cast and not one per frame.  (Creatures over time are in :mod:`tracks`.)
+
+Some results need later pictures: a cast counts when its text was seen twice.
+``known`` is the time from which a program that does not know the future has the same row with the same content.  Nothing that is
+known at one moment is changed or removed afterwards (tests/test_future.py)."""
 from __future__ import annotations
 
 EDGE_X, EDGE_TOP, EDGE_BOTTOM = 5.6, -3.7, 5.6                       # beyond this the client pushes the text into the window
+BEFORE = 3.                                                          # a picture without the words says nothing about a cast that is so much later
+AFTER = .01                                                          # what is decided by "nothing came until t" is known just after t
 
 
 def _overlap(old: list[str], new: list[str]) -> tuple[int, float]:
@@ -37,12 +43,22 @@ def _from_path(x, y, ax, ay, bx, by) -> float:
 
 
 def casts(frames: list[dict], me: str | None = None, keep: float = 1.6, need: int = 2) -> tuple[list[dict], list[tuple]]:
-    """``frames``: [{'t', 'talk': [(who, x, y, [(words, conf)])], 'players': {name: (x, y)}}], places in tiles from the middle.
+    """``frames``: [{'t', 'talk': [(who, x, y, [(words, conf)])], 'players': {name: (x, y)}, 'clear': {name: bool}}], places in tiles from the
+    middle.  ``clear``: could words over this player be read (:func:`tibia_vod_reader.view.clear`); it gives ``t_before``.
 
     The text stays on the floor where the spell was cast, and a new cast of the same player there adds a line below.  So the
     blocks of two frames are paired (which also gives the movement of the camera), and only new lines that are born at the
-    speaker count.  -> (casts, [(t, dx, dy, sure)])."""
+    speaker count.  The words, the name and ``conf`` are those of the first ``need`` pictures; only ``seen`` counts the later ones too.
+    -> (casts, [(t, dx, dy, sure)])."""
     B, E, cam, pos, before = [], [], [], {}, None
+    open_: dict[str, float] = {}                                     # player -> last picture in which words over him could be read
+
+    def note(b: dict, t: float) -> None:
+        """Lines with enough pictures: from now on they do not change any more."""
+        for l in b['L']:
+            if 'known' not in l and l['n'] >= need and '?' not in (l['w'], b['q']):
+                l.update(known=t, words=l['w'], who=b['q'], conf=l['c'] * (.8 + .1 * min(l['n'], 2)))
+
     for r in frames:
         t = r['t']
         N = [{'q': w, 'x': x, 'y': y, 'L': L} for w, x, y, L in r['talk'] if L]
@@ -76,12 +92,13 @@ def casts(frames: list[dict], me: str | None = None, keep: float = 1.6, need: in
 
         def born(n):                                                 # new text appears at the speaker
             q = n['q']
-            if q not in now:
-                return q == '?' or q not in pos
-            x, y = now[q]
+            if q == '?' or q not in now and q not in pos:
+                return True
+            x, y = now.get(q) or (pos[q][0] + D[0], pos[q][1] + D[1])          # a new text often hides the label: then he is where he was
             a = pos.get(q, (x, y))
             d = _from_path(n['x'], n['y'], x, y, a[0] + D[0], a[1] + D[1])
-            return d <= .9 or ((abs(n['x']) > EDGE_X or n['y'] < EDGE_TOP or n['y'] > EDGE_BOTTOM) and d <= 2)
+            near = .9 if q in now and q in pos else 1.6 if q in now else 3.      # he can have walked since the place that is known
+            return d <= near or ((abs(n['x']) > EDGE_X or n['y'] < EDGE_TOP or n['y'] > EDGE_BOTTOM) and d <= 2)
 
         matched = pairs(D, 1.3)
         ub, un = {id(b) for _, _, b, _ in matched}, {id(n) for _, _, _, n in matched}
@@ -97,114 +114,49 @@ def casts(frames: list[dict], me: str | None = None, keep: float = 1.6, need: in
                 if l['w'] == '?' or (w != '?' and c > l['c']):
                     l['w'], l['c'] = w, c
             ok = born(n)
-            new = [{'w': w, 'c': c, 't': t, 'n': 1, 'x': n['x'], 'y': n['y'], 'b': b, 'old': before is None or not ok}
+            new = [{'w': w, 'c': c, 't': t, 'n': 1, 'x': n['x'], 'y': n['y'], 'b': b, 'old': before is None or not ok, 'open': dict(open_)}
                    for w, c in n['L'][len(old):]]
             b['L'] = old + new
             b['x'], b['y'], b['t'] = n['x'], n['y'], t
             if b['q'] == '?':
                 b['q'] = n['q']
+            note(b, t)
             E += new
         for n in N:
             if id(n) not in un:
                 ok = born(n)
                 b = {'q': n['q'], 'x': n['x'], 'y': n['y'], 't': t}
-                b['L'] = [{'w': w, 'c': c, 't': t, 'n': 1, 'x': n['x'], 'y': n['y'], 'b': b, 'old': before is None or not ok} for w, c in n['L']]
+                b['L'] = [{'w': w, 'c': c, 't': t, 'n': 1, 'x': n['x'], 'y': n['y'], 'b': b, 'old': before is None or not ok, 'open': dict(open_)}
+                          for w, c in n['L']]
+                note(b, t)
                 B.append(b)
                 E += b['L']
         B = [b for b in B if t - b['t'] <= keep]
+        open_.update((q, t) for q, v in r.get('clear', {}).items() if v)
         before, pos = t, now
         cam.append((t, D[0], D[1], sure))
-    out = [{'t': round(e['t'], 2), 'who': e['b']['q'], 'spell': e['w'], 'x': round(e['x']), 'y': round(e['y']), 'seen': e['n'],
-            'conf': round(min(1., e['c'] * (.8 + .1 * min(e['n'], 2))), 2)} for e in E if e['n'] >= need and not e['old'] and e['w'] != '?']
+    out = []
+    for e in E:
+        if e['n'] < need or e['old'] or e['w'] == '?':
+            continue
+        if 'known' not in e:                                         # the name was never read: sure when the text is gone
+            e.update(known=e['b']['t'] + keep + AFTER, words=e['w'], who='?', conf=e['c'])
+        last = e['open'].get(e['who'])
+        last = round(last, 2) if last is not None and e['t'] - last <= BEFORE else None
+        out.append({'t': round(e['t'], 2), 't_before': last, 'who': e['who'], 'spell': e['words'], 'x': round(e['x']), 'y': round(e['y']),
+                    'seen': e['n'], 'conf': round(min(1., e['conf']), 2), 'known': round(e['known'], 2)})
     return out, cam
 
 
 def possible(E: list[dict], cooldown: dict[str, float], part: float = .65, most: float = 4.) -> list[dict]:
-    """Remove repeats that the game does not allow: the same spell of the same player before its cooldown can be over."""
-    last, out = {}, []
-    for e in sorted(E, key=lambda e: e['t']):
-        k = e['who'], e['spell']
+    """Remove repeats that the game does not allow: the same spell of the same player before its cooldown can be over.  The one that was
+    known first stays."""
+    kept: dict[tuple, list[float]] = {}
+    out = []
+    for e in sorted(E, key=lambda e: (e.get('known', e['t']), e['t'])):
+        T = kept.setdefault((e['who'], e['spell']), [])
         gap = max(.9, min(most, part * cooldown.get(e['spell'].split(' "')[0], 1.)))
-        if k in last and e['t'] - last[k] < gap:
-            continue
-        last[k] = e['t']
-        out.append(e)
-    return out
-
-
-def follow(frames: list[dict], cam: list[tuple], me: str | None = None, players=(), keep: float = 1.6, need: int = 2) -> list[list[dict]]:
-    """Creatures over time.  ``frames``: [{'t', 'labels': [{'name','x','y','hp','conf'}], 'pos': (x, y) or None}].
-
-    -> for each frame the creatures with an ``id``; ``seen`` is False when an effect hid the label for a moment and it came
-    back later.  A bar without a readable name continues a creature that was there, but never starts a new one."""
-    T, X, Y, before, last, out, ids = [], 0, 0, None, {}, [], 0
-    lastpos = None
-    for r, (t, dx, dy, sure) in zip(frames, cam):
-        M = [m for m in r['labels'] if m['name'] != me]
-        live = [k for k in T if t - k['t'] <= keep]
-        vote: dict[tuple[int, int], float] = {}
-        for k in live:
-            for m in M:
-                hp = m['hp'] if m['hp'] is not None else k['hp']
-                if k['name'] == m['name'] and -8 <= k['hp'] - hp <= 45:
-                    d = m['x'] - (k['x'] - X), m['y'] - (k['y'] - Y)
-                    if max(map(abs, d)) <= 6:
-                        vote[d] = vote.get(d, 0) + (.5 if k['name'] in players else 1) * (1 - abs(k['hp'] - hp) / 60)
-        if sure:
-            d = round(dx), round(dy)
-            vote[d] = vote.get(d, 0) + 2.5
-        p = r.get('pos')
-        if p and lastpos and p[2] == lastpos[2] and max(abs(p[0] - lastpos[0]), abs(p[1] - lastpos[1])) <= 8:
-            d = lastpos[0] - p[0], lastpos[1] - p[1]
-            vote[d] = vote.get(d, 0) + 3.
-        lastpos = p or lastpos
-        vote[0, 0] = vote.get((0, 0), 0) + .4
-        D = max(vote, key=lambda d: vote[d] - .05 * (abs(d[0]) + abs(d[1])))
-        X, Y = X - D[0], Y - D[1]
-        P = []
-        for i, k in enumerate(live):
-            for j, m in enumerate(M):
-                e = max(abs(m['x'] + X - k['x']), abs(m['y'] + Y - k['y']))
-                dh = 0 if m['hp'] is None else k['hp'] - m['hp']
-                if e > 1 + 3 * (t - k['t']) or (dh < -12 and k['name'] not in players) or (m['name'] != k['name'] and '?' not in (m['name'], k['name'])):
-                    continue
-                P.append((e + max(0, dh) / 40 + max(0, -dh) / 10 + .3 * (m['name'] == '?'), i, j))
-        ui, uj = set(), set()
-        for _, i, j in sorted(P):
-            if i in ui or j in uj:
-                continue
-            ui.add(i), uj.add(j)
-            k, m = live[i], M[j]
-            k.update(x=m['x'] + X, y=m['y'] + Y, t=t, n=k['n'] + 1, conf=m['conf'])
-            if m['hp'] is not None:
-                k['hp'] = m['hp']
-            for q in k['wait']:
-                q['ok'] = True                                       # hidden between two sightings: it was there
-            k['wait'] = []
-        for j, m in enumerate(M):
-            if j not in uj and m['name'] != '?':
-                ids += 1
-                T.append({'name': m['name'], 'x': m['x'] + X, 'y': m['y'] + Y, 'hp': 100 if m['hp'] is None else m['hp'], 't': t,
-                          'n': 1, 'conf': m['conf'], 'wait': [], 'id': ids})
-        best: dict[str, dict] = {}                                   # a player is at one place only
-        sure_of = lambda k: (k['t'], k['conf'] + .02 * min(20, k['n']))
-        for k in T:
-            if k['name'] in players and (k['name'] not in best or sure_of(k) > sure_of(best[k['name']])):
-                best[k['name']] = k
-        L = []
-        for k in T:
-            if k['name'] in best and k is not best[k['name']]:
-                continue
-            seen = k['t'] == t
-            if seen or (t - k['t'] <= keep and k['hp'] > 6):
-                q = {'id': k['id'], 'name': k['name'], 'x': k['x'] - X, 'y': k['y'] - Y, 'hp': k['hp'], 'conf': round(k['conf'], 2) if seen else .4,
-                     'seen': seen, 'ok': seen, 'track': k}
-                if not seen:
-                    k['wait'].append(q)
-                L.append(q)
-        T = [k for k in T if t - k['t'] <= keep]
-        out.append(L)
-    for i, L in enumerate(out):
-        out[i] = [{k: v for k, v in q.items() if k not in ('ok', 'track')} for q in L
-                  if q['ok'] and q['track']['n'] >= need and abs(q['x']) <= 8 and abs(q['y']) <= 6]
-    return out
+        if not any(abs(e['t'] - t) < gap for t in T[-9:]):
+            T.append(e['t'])
+            out.append(e)
+    return sorted(out, key=lambda e: e['t'])

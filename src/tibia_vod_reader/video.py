@@ -93,8 +93,8 @@ def frames(info: VideoInfo, fps: float, start: float = 0.0, end: float | None = 
     cmd += ['-i', info.path]
     if end is not None:
         cmd += ['-t', f'{end - start:.3f}']
-    # start_time=0 + round=near: the i-th frame is the one nearest to i / fps
-    cmd += ['-vf', f'fps={fps}', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-']
+    # round=up: the picture that is on the screen at i / fps.  The default (near) gives one that is up to half a step later
+    cmd += ['-vf', f'fps={fps}:round=up', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-']
     n = info.width * info.height * 3
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=n, creationflags=_FLAGS)
     i = 0

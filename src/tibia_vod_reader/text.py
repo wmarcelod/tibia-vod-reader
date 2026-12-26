@@ -88,29 +88,29 @@ class Reading:
 
 
 def _dp(cell: dict, adv: dict, W: int, start: int, charset: str, pen: float):
-    """cell[c][x] = cost of the letter c with the pen at x. -> best cost per end position and back pointers."""
+    """cell[c][x] = cost of the letter c with the pen at x. -> best cost per end position and back pointers.
+    Letters of the same width end at the same place, so only the best one of each width is followed."""
     INF = 1e9
-    best = np.full(W + 1, INF)
-    back = [None] * (W + 1)
-    best[start] = 0
-    cs = [c for c in charset if c in cell]
-    A = np.array([adv[c] for c in cs])
-    C = np.full((len(cs), W + 1), INF)
-    for i, c in enumerate(cs):
-        v = cell[c]
-        C[i, :len(v)] = v[:W + 1]
-    C += np.where(np.array([c == ' ' for c in cs]), pen * .5, pen)[:, None]
+    best, back = [INF] * (W + 1), [None] * (W + 1)
+    best[start] = 0.
+    width: dict[int, list[str]] = {}
+    for c in charset:
+        if c in cell:
+            width.setdefault(adv[c], []).append(c)
+    ways = []
+    for a, cs in width.items():
+        C = np.stack([cell[c][:W + 1].astype(np.float64) + (pen * .5 if c == ' ' else pen) for c in cs])
+        ways.append((a, C.min(0).tolist(), C.argmin(0).tolist(), cs))
     for x in range(start, W):
-        if best[x] >= INF:
+        b = best[x]
+        if b >= INF:
             continue
-        e = x + A
-        ok = e <= W
-        v = best[x] + C[:, x]
-        for i in np.nonzero(ok & (v < best[np.minimum(e, W)]))[0]:
-            if v[i] < best[e[i]]:
-                best[e[i]] = v[i]
-                back[e[i]] = (x, cs[i])
-    return best, back
+        for a, cost, which, cs in ways:
+            e = x + a
+            if e <= W and x < len(cost) and b + cost[x] < best[e]:
+                best[e] = b + cost[x]
+                back[e] = (x, cs[which[x]])
+    return np.array(best), back
 
 
 def _trace(back, x):
@@ -167,10 +167,11 @@ def read_plain(strip: np.ndarray, gl: Glyphs, charset: str | None = None, start:
     return best
 
 
-def find_lines(area: np.ndarray, thr: float = 34, gap: int = 11) -> list[int]:
-    """Baseline rows (first row under the letters) of the text lines in a panel area at client scale."""
+def find_lines(area: np.ndarray, thr: float = 34, gap: int = 11, most: int = 60) -> list[int]:
+    """Baseline rows (first row under the letters) of the text lines in a panel area at client scale.
+    ``most``: more bright pixels than this count as this many (long chat lines need a high value: tall and low letters fill 60 pixels)."""
     v = area.astype(np.float32)
-    ink = np.minimum((v - np.median(v, axis=1, keepdims=True) > thr).sum(1), 60).astype(np.float32)
+    ink = np.minimum((v - np.median(v, axis=1, keepdims=True) > thr).sum(1), most).astype(np.float32)
     p = np.pad(ink, 14)
     m = lambda a, b: np.stack([p[14 + k:14 + k + len(ink)] for k in range(a, b)]).mean(0)       # rows y+a .. y+b-1
     score = m(-6, 0) - 1.2 * np.maximum(m(-11, -9), m(3, 4)) - .8 * m(0, 1)

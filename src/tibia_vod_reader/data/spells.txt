@@ -1,195 +1,201 @@
-# Spell words and cooldown in seconds, from the public spell library of the game (tibia.com). You can add lines.
-adana ani	2
-adana mort	2
-adana pox	2
-adeta sio	2
-adevo grav flam	2
-adevo grav pox	2
-adevo grav tera	2
-adevo grav vis	2
-adevo grav vita	2
-adevo ina	2
-adevo mas flam	2
-adevo mas grav flam	2
-adevo mas grav pox	2
-adevo mas grav vis	2
-adevo mas hur	2
-adevo mas pox	2
-adevo mas vis	2
-adevo res flam	2
-adito grav	2
-adito tera	2
-adori flam	2
-adori frigo	2
-adori gran mort	2
-adori mas flam	2
-adori mas frigo	2
-adori mas tera	2
-adori mas vis	2
-adori min vis	2
-adori san	2
-adori tera	2
-adori vis	2
-adura gran	2
-adura vita	2
-exana amp res	16
-exana flam	6
-exana ina	2
-exana kor	6
-exana mort	6
-exana pox	6
-exana vis	6
-exana vita	2
-exani hur	2
-exani tera	2
-exeta amp res	2
-exeta con	2
-exeta res	2
-exevo con	2
-exevo con flam	2
-exevo flam hur	4
-exevo frigo hur	4
-exevo fur frigo	6
-exevo fur tera	6
-exevo gran flam hur	4
-exevo gran frigo hur	4
-exevo gran mas flam	40
-exevo gran mas frigo	40
-exevo gran mas tera	40
-exevo gran mas vis	40
-exevo gran mort	1800
-exevo gran vis lux	6
-exevo infir con	2
-exevo infir flam hur	4
-exevo infir frigo hur	4
-exevo mas san	4
-exevo max mort	6
-exevo mort ora	6
-exevo pan	2
-exevo tempo mas san	26
-exevo tera hur	4
-exevo ulus frigo	22
-exevo ulus tera	22
-exevo vis hur	8
-exevo vis lux	4
-exiva	2
-exiva moe res	2
-exori	4
-exori amp kor	18
-exori amp pug	8
-exori amp vis	8
-exori con	2
-exori dir moe	4
-exori dir san	4
-exori flam	2
-exori frigo	2
-exori gran	6
-exori gran con	8
-exori gran flam	8
-exori gran frigo	8
-exori gran ico	30
-exori gran mas nia	24
-exori gran mas pug	16
-exori gran nia	8
-exori gran pug	60
-exori gran tera	8
-exori gran vis	8
-exori hur	6
-exori ico	6
-exori ico scu	4
-exori infir amp pug	20
-exori infir con	8
-exori infir min	6
-exori infir nia	8
-exori infir pug	2
-exori infir tera	2
-exori infir vis	2
-exori kor tempo	30
-exori mas	8
-exori mas amp pug	8
-exori mas nia	8
-exori mas pug	4
-exori mas res	10
-exori max flam	30
-exori max frigo	30
-exori max tera	30
-exori max vis	30
-exori med pug	4
-exori min	6
-exori min flam	2
-exori moe ico	2
-exori moe tempo	30
-exori mort	2
-exori nia	8
-exori pug	4
-exori san	2
-exori scu	6
-exori tera	2
-exori vis	2
-exura	1
-exura gran	1
-exura gran ico	120
-exura gran mas res	2
-exura gran san	1
-exura gran sio	60
-exura gran tio	1
-exura ico	2
-exura infir	1
-exura infir ico	2
-exura mas nia	12
-exura max vita	6
-exura med ico	2
-exura san	1
-exura sio	1
-exura tio sio	2
-exura vita	1
-utamo mas sio	2
-utamo tempo	2
-utamo tempo san	4
-utamo tio	600
-utamo vita	14
-utana vid	2
-utani gran hur	2
-utani hur	2
-utani tempo hur	2
-uteta flam	30
-uteta mort	30
-uteta res dru	7200
-uteta res eq	7200
-uteta res sac	7200
-uteta res tio	7200
-uteta res ven	7200
-uteta vis	30
-utevo gran lux	2
-utevo gran res dru	2
-utevo gran res eq	2
-utevo gran res sac	2
-utevo gran res tio	1800
-utevo gran res ven	2
-utevo grav san	32
-utevo lux	2
-utevo mas sio	300
-utevo nia	120
-utevo res	2
-utevo res ina	2
-utevo vis lux	2
-utito dru	10
-utito mas sio	2
-utito tempo	2
-utito tempo san	2
-utito virtu	10
-utori con	10
-utori flam	30
-utori hur	10
-utori kor	30
-utori mas sio	2
-utori mort	40
-utori pox	40
-utori san	40
-utori virtu	10
-utori vis	30
-utura	60
-utura gran	60
-utura mas sio	2
-utura sio	10
-utura tio	10
+# Spells from the public spell library of the game (tibia.com, read through api.tibiadata.com), with tabs between the columns:
+# words, cooldown in seconds, group (attack, healing, support), cooldown of the group in seconds, vocations.
+# Eight spells have no detail page there: their vocation was added by hand (summons of familiars, exori kor tempo, exori moe tempo,
+# exori mas amp pug, utito tempo san).
+# exevo gran mas flam, frigo, tera and vis: the library gives no attack group for them. In a recorded hunt the next attack spell never came sooner than 4 s
+# after flam (n 10) and tera (n 7); frigo and vis are taken as the same.
+# You can add lines. The words and the cooldown are enough. The words of a rune are those of the spell that makes the rune: using a rune shows no words.
+adana ani	2	support	2	druid
+adana mort	2	support	2	sorcerer,druid
+adana pox	2	support	2	druid
+adeta sio	2	support	2	druid
+adevo grav flam	2	support	2	sorcerer,druid
+adevo grav pox	2	support	2	sorcerer,druid
+adevo grav tera	2	support	2	sorcerer
+adevo grav vis	2	support	2	sorcerer,druid
+adevo grav vita	2	support	2	druid
+adevo ina	2	support	2	druid
+adevo mas flam	2	support	2	sorcerer,druid
+adevo mas grav flam	2	support	2	sorcerer,druid
+adevo mas grav pox	2	support	2	sorcerer,druid
+adevo mas grav vis	2	support	2	sorcerer,druid
+adevo mas hur	2	support	2	sorcerer,druid
+adevo mas pox	2	support	2	druid
+adevo mas vis	2	support	2	sorcerer
+adevo res flam	2	support	2	sorcerer,druid
+adito grav	2	support	2	paladin,sorcerer,druid,monk
+adito tera	2	support	2	paladin,sorcerer,druid,monk
+adori flam	2	support	2	sorcerer
+adori frigo	2	support	2	druid
+adori gran mort	2	support	2	sorcerer
+adori mas flam	2	support	2	sorcerer
+adori mas frigo	2	support	2	druid
+adori mas tera	2	support	2	druid
+adori mas vis	2	support	2	sorcerer
+adori min vis	2	support	2	sorcerer,druid
+adori san	2	support	2	paladin
+adori tera	2	support	2	sorcerer,druid
+adori vis	2	support	2	sorcerer,druid
+adura gran	2	support	2	druid
+adura vita	2	support	2	druid
+exana amp res	16	support	2	paladin
+exana flam	6	healing	1	druid
+exana ina	2	support	2	paladin
+exana kor	6	healing	1	knight,druid
+exana mort	6	healing	1	paladin
+exana pox	6	healing	1	knight,paladin,sorcerer,druid,monk
+exana vis	6	healing	1	druid
+exana vita	2	support	2	sorcerer,druid
+exani hur	2	support	2	knight,paladin,sorcerer,druid,monk
+exani tera	2	support	2	knight,paladin,sorcerer,druid,monk
+exeta amp res	2	support	2	knight
+exeta con	2	support	2	paladin
+exeta res	2	support	2	knight
+exevo con	2	support	2	paladin
+exevo con flam	2	support	2	paladin
+exevo flam hur	4	attack	2	sorcerer
+exevo frigo hur	4	attack	2	druid
+exevo fur frigo	6	attack	2	druid
+exevo fur tera	6	attack	2	druid
+exevo gran flam hur	4	attack	2	sorcerer
+exevo gran frigo hur	4	attack	2	druid
+exevo gran mas flam	40	attack	4	sorcerer
+exevo gran mas frigo	40	attack	4	druid
+exevo gran mas tera	40	attack	4	druid
+exevo gran mas vis	40	attack	4	sorcerer
+exevo gran mort	1800	support	2	sorcerer
+exevo gran vis lux	6	attack	2	sorcerer
+exevo infir con	2	support	2	paladin
+exevo infir flam hur	4	attack	2	sorcerer
+exevo infir frigo hur	4	attack	2	druid
+exevo mas san	4	attack	2	paladin
+exevo max mort	6	attack	2	sorcerer
+exevo mort ora	6	attack	2	sorcerer
+exevo pan	2	support	2	druid
+exevo tempo mas san	26	attack	2	paladin
+exevo tera hur	4	attack	2	druid
+exevo ulus frigo	22	attack	2	druid
+exevo ulus tera	22	attack	2	druid
+exevo vis hur	8	attack	2	sorcerer
+exevo vis lux	4	attack	2	sorcerer
+exiva	2	support	2	knight,paladin,sorcerer,druid,monk
+exiva moe res	2	support	2	knight,paladin,sorcerer,druid,monk
+exori	4	attack	2	knight
+exori amp kor	18	attack	2	knight
+exori amp pug	8	attack	2	monk
+exori amp vis	8	attack	2	sorcerer
+exori con	2	attack	2	paladin
+exori dir moe	4	attack	2	paladin
+exori dir san	4	attack	2	paladin
+exori flam	2	attack	2	sorcerer,druid
+exori frigo	2	attack	2	sorcerer,druid
+exori gran	6	attack	2	knight
+exori gran con	8	attack	2	paladin
+exori gran flam	8	attack	2	sorcerer
+exori gran frigo	8	attack	2	druid
+exori gran ico	30	attack	2	knight
+exori gran mas nia	24	attack	2	monk
+exori gran mas pug	16	attack	2	monk
+exori gran nia	8	attack	2	monk
+exori gran pug	60	attack	2	monk
+exori gran tera	8	attack	2	druid
+exori gran vis	8	attack	2	sorcerer
+exori hur	6	attack	2	knight
+exori ico	6	attack	2	knight
+exori ico scu	4	attack	2	knight
+exori infir amp pug	20	attack	2	monk
+exori infir con	8	attack	2	paladin
+exori infir min	6	attack	2	knight
+exori infir nia	8	attack	2	monk
+exori infir pug	2	attack	2	monk
+exori infir tera	2	attack	2	druid
+exori infir vis	2	attack	2	sorcerer
+exori kor tempo	30	support	2	sorcerer
+exori mas	8	attack	2	knight
+exori mas amp pug	8	attack	2	monk
+exori mas nia	8	attack	2	monk
+exori mas pug	4	attack	2	monk
+exori mas res	10	support	2	monk
+exori max flam	30	attack	2	sorcerer
+exori max frigo	30	attack	2	druid
+exori max tera	30	attack	2	druid
+exori max vis	30	attack	2	sorcerer
+exori med pug	4	attack	2	monk
+exori min	6	attack	2	knight
+exori min flam	2	attack	2	sorcerer,druid
+exori moe ico	2	attack	2	druid
+exori moe tempo	30	support	2	sorcerer
+exori mort	2	attack	2	sorcerer
+exori nia	8	attack	2	monk
+exori pug	4	attack	2	monk
+exori san	2	attack	2	paladin
+exori scu	6	attack	2	knight
+exori tera	2	attack	2	sorcerer,druid
+exori vis	2	attack	2	sorcerer,druid
+exura	1	healing	1	paladin,sorcerer,druid,monk
+exura gran	1	healing	1	paladin,sorcerer,druid,monk
+exura gran ico	120	healing	2	knight
+exura gran mas res	2	healing	1	druid
+exura gran san	1	healing	1	paladin
+exura gran sio	60	healing	1	druid
+exura gran tio	1	healing	1	monk
+exura ico	2	healing	2	knight
+exura infir	1	healing	1	paladin,sorcerer,druid,monk
+exura infir ico	2	healing	2	knight
+exura mas nia	12	healing	1	monk
+exura max vita	6	healing	1	sorcerer,druid
+exura med ico	2	healing	2	knight
+exura san	1	healing	1	paladin
+exura sio	1	healing	1	druid
+exura tio sio	2	healing	1	monk
+exura vita	1	healing	1	sorcerer,druid
+utamo mas sio	2	support	2	paladin
+utamo tempo	2	support	2	knight
+utamo tempo san	4	support	2	paladin
+utamo tio	600	support	2	monk
+utamo vita	14	support	2	sorcerer,druid
+utana vid	2	support	2	sorcerer,druid
+utani gran hur	2	support	2	sorcerer,druid,monk
+utani hur	2	support	2	knight,paladin,sorcerer,druid,monk
+utani tempo hur	2	support	2	knight
+uteta flam	30	support	2	sorcerer
+uteta mort	30	support	2	sorcerer
+uteta res dru	7200	support	2	druid
+uteta res eq	7200	support	2	knight
+uteta res sac	7200	support	2	paladin
+uteta res tio	7200	support	2	monk
+uteta res ven	7200	support	2	sorcerer
+uteta vis	30	support	2	sorcerer
+utevo gran lux	2	support	2	knight,paladin,sorcerer,druid,monk
+utevo gran res dru	2	support	2	druid
+utevo gran res eq	2	support	2	knight
+utevo gran res sac	2	support	2	paladin
+utevo gran res tio	1800	support	2	monk
+utevo gran res ven	2	support	2	sorcerer
+utevo grav san	32	support	2	paladin
+utevo lux	2	support	2	knight,paladin,sorcerer,druid,monk
+utevo mas sio	300	support	2	monk
+utevo nia	120	support	2	monk
+utevo res	2	support	2	sorcerer,druid
+utevo res ina	2	support	2	sorcerer,druid
+utevo vis lux	2	support	2	sorcerer,druid
+utito dru	10	support	2	druid
+utito mas sio	2	support	2	knight
+utito tempo	2	support	2	knight
+utito tempo san	2	support	2	paladin
+utito virtu	10	support	2	monk
+utori con	10	support	2	paladin
+utori flam	30	attack	2	sorcerer
+utori hur	10	support	2	paladin
+utori kor	30	attack	2	knight,monk
+utori mas sio	2	support	2	sorcerer
+utori mort	40	attack	2	sorcerer
+utori pox	40	attack	2	druid
+utori san	40	attack	2	paladin
+utori virtu	10	support	2	monk
+utori vis	30	attack	2	sorcerer
+utura	60	healing	1	knight,paladin
+utura gran	60	healing	1	knight,paladin
+utura mas sio	2	support	2	druid
+utura sio	10	support	2	druid
+utura tio	10	support	2	monk

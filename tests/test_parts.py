@@ -100,9 +100,11 @@ def test_animated_item_is_no_change():
     E = [{'t': 2. * i, 'slot': 'ring', 'from': 1 + i % 2, 'to': 2 - i % 2} for i in range(12)] + [{'t': 40., 'slot': 'ring', 'from': 1, 'to': 3}]
     looks = {k: [] for k in slots.WORN}
     looks['ring'] = [a, b, noise(20, 28, 9, 0, 255)]
-    assert slots.moving_pictures(E, looks) == E[-1:]
+    assert slots.moving_pictures(E, looks) == E[:4] + E[-1:]         # at first nobody knows that it is animated
     looks['ring'][1] = noise(20, 28, 7, 0, 255)                      # two different items: every change counts
     assert slots.moving_pictures(E, looks) == E
+    B = [{**e, 'slot': 'backpack'} for e in E]                       # nobody changes the backpack again and again
+    assert slots.moving_pictures(B, {**looks, 'backpack': looks['ring']}) == B[:4] + B[-1:]
 
 
 @pytest.mark.parametrize('n', [7, 24, 180, 1547])

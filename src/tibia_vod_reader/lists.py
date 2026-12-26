@@ -13,6 +13,7 @@ from .font import ASCENT, DESCENT
 from .text import Glyphs, find_lines, read_plain
 
 BAR_X, BAR_W = 26, 131
+ROW = 12                                                             # two health bars are never as near as this
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz '-./()"
 FIGURES = '0123456789,.:%+-hkmind'
 
@@ -108,9 +109,10 @@ def rows(panel: np.ndarray, gl: Glyphs, mana: bool = False, memory: Memory | Non
     M = _runs(m[:, s].mean(1) > .5, 1, 8)
     g = panel.max(axis=2)
     out = []
-    for a, b in H:
-        if a < 24:
-            continue
+    ink = [((_filled(h, a, b) or 0) * (b - a), a) for a, b in H]
+    for i, (a, b) in enumerate(H):
+        if a < 24 or any(abs(a - k[1]) < ROW and k > ink[i] for k in ink[max(0, i - 1):i + 2]):
+            continue                                                 # part of the edge of a longer bar: the same name with a health of 3 %
         c = g[:, BAR_X - 3:BAR_X + 109]
 
         def name_of():
@@ -148,7 +150,11 @@ LABELS = ('Session', 'Raw XP Gain', 'XP Gain', 'Raw XP/h', 'XP/h', 'Loot', 'Supp
           'Sword', 'Axe', 'Distance', 'Shielding', 'Fishing', 'Gold Value', 'Per Hour', 'Total', 'DPS', 'Max-DPS', 'HPS', 'Max-HPS',
           'All-Time High', 'Damage Types', 'Damage Sources', 'Received Damage', 'Attack Value', 'Life Leech', 'Mana Leech',
           'Critical Hit', 'Chance', 'Extra Damage', 'Defence Value', 'Armor Value', 'Physical', 'Fire', 'Earth', 'Energy', 'Ice',
-          'Holy', 'Death')
+          'Holy', 'Death', 'Target-DPS')
+
+
+LOW = {k.lower(): k for k in LABELS}
+LEAST, SAFE = .75, .87               # below LEAST a number is often wrong; below SAFE a second reader must agree (highest wrong one seen: .86)
 
 
 def value(t: str):
@@ -162,6 +168,8 @@ def value(t: str):
     m = NUMBER.match(t)
     if not m:
         return None
+    if not m[2] and '.' in m[1] and re.fullmatch(r'[+-]?\d{1,3}([.,]\d{3})+', m[1]):
+        return None                                                  # a comma that was read as a point
     n = m[1].replace(',', '')
     if m[2] == '%':
         return float(n)
@@ -175,38 +183,68 @@ def label(t: str) -> str:
     t = t.rstrip(':. -')
     if t in LABELS:
         return t
-    m = get_close_matches(t, LABELS, 1, .78)
-    return m[0] if m else t
+    m = get_close_matches(t.lower(), LOW, 1, .75)
+    return LOW[m[0]] if m else t
 
 
-def table(panel: np.ndarray, gl: Glyphs, memory: Memory | None = None) -> list[tuple[str, object, float, int]]:
-    """Lines of a text panel -> [(label, value, confidence, baseline row)].  A line with one text has the value None."""
+def coin_at(line: np.ndarray) -> int | None:
+    """First column of the gold coin at the right end of a line.  ``line``: BGR, the rows of the line up to the right side of the panel."""
+    q = line[:, -12:].astype(np.int16)
+    k = np.nonzero(((q[..., 2] > 130) & (q[..., 1] > 95) & (q[..., 2] - q[..., 0] > 70) & (q[..., 2] - q[..., 1] < 70)).sum(0) >= 4)[0]
+    return line.shape[1] - q.shape[1] + int(k[0]) if len(k) else None
+
+
+def sign_of(ink: np.ndarray) -> int:
+    """A balance is green (1) or orange (-1).  0 when the colour is not clear.  ``ink``: BGR part with the number."""
+    p = ink.reshape(-1, 3).astype(np.float32)
+    if not len(p):
+        return 0
+    _, g, r = p[p.max(1) >= np.percentile(p.max(1), 75)].mean(0)
+    return 0 if abs(r - g) < 15 else 1 if g > r else -1
+
+
+def table(panel: np.ndarray, gl: Glyphs, memory: Memory | None = None, skip=(), digits=None) -> list[tuple[str, object, float, int]]:
+    """Lines of a text panel -> [(label, value, confidence, baseline row)].  A line with one text has the value None.
+    ``skip``: baseline rows that were read by another reader.  ``digits``: second reader for whole numbers, :meth:`counters.Figures.read`."""
     def piece(b, x0, x1, chars):
-        read = lambda: read_piece(a, b, x0, x1, gl, chars)
-        return memory.get(a[max(0, b - ASCENT):b + DESCENT, max(0, x0 - 4):x1 + 5], read, chars) if memory else read()
+        read = lambda: read_piece(d, b, x0, x1, gl, chars)
+        return memory.get(d[max(0, b - ASCENT):b + DESCENT, max(0, x0 - 4):x1 + 5], read, chars) if memory else read()
     g = panel.max(axis=2)
     a = g[18:, 4:157]
     if a.shape[0] < 14 or a.shape[1] < 60:
         return []
     out = []
     for b in find_lines(a):
-        if b < 9 or b + 2 > a.shape[0]:
+        if b < 9 or b + 2 > a.shape[0] or any(abs(b + 18 - y) < 6 for y in skip):
             continue
-        z = segments(a, b)
+        row = panel[18 + b - 9:18 + b + 2, 4:157]
+        coin = coin_at(row)
+        d = a[:, :coin - 1] if coin else a                           # the light coin would spoil the number before it
+        z = segments(d, b)
         if not z:
             continue
+        tight = False
+        if len(z) == 1 and z[0][1] - z[0][0] > 110:                  # a long name, or a long number, reaches the other side
+            w = segments(d, b, 4)
+            if len(w) > 1 and w[-1][0] > 70 and w[-1][1] - w[-1][0] > 24:
+                z, tight = [(w[0][0], w[-2][1]), w[-1]], True
         t, c = piece(b, *z[0], LETTERS + ':')
         v = None
         if len(z) > 1:
             w, k = piece(b, *z[1], FIGURES + ' ')
-            if k < .9 and z[1][1] - z[1][0] > 24:                    # a coin icon can be glued to the number
-                w2, k2 = piece(b, z[1][0], z[1][1] - 12, FIGURES + ' ')
-                w, k = (w2, k2) if k2 > k + .02 else (w, k)
-            v = value(w) if k > .6 else None
-            if v is None:
+            v = value(w) if k > LEAST else None
+            if tight and not (w.strip().endswith('%') or label(clean(t)) in LABELS):
+                v = None                                             # the last word of a long text
+            elif v is None:
                 u, k2 = piece(b, *z[1], LETTERS)
-                v, k = (clean(u), k2) if k2 > .8 else (None, .5)
+                v, k = (clean(u), k2) if k2 > max(.8, k + .15) else (None, .5)
+            elif digits and isinstance(v, (int, float)) and k < SAFE:
+                r = digits(d, b, z[1][1]) if isinstance(v, int) and w.strip()[-1:].isdigit() else None               # not with "k" or "%"
+                v, k = (v, k) if r and r[0] == abs(v) else (r[0], r[1]) if r and r[1] >= .7 else (None, .5)
             c = min(c, k)
+            if isinstance(v, (int, float)) and v and label(clean(t)) == 'Balance':
+                s = sign_of(row[:, z[1][0]:z[1][1]])
+                v = s * abs(v) if s else v if v < 0 else None
         elif re.search(r'\d', t) or c < .8:
             w, k = piece(b, *z[0], FIGURES + ' ')                     # only a number (icon rows of the party panel)
             if value(w) is not None and k > .75:

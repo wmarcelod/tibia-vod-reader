@@ -50,7 +50,7 @@ def label(img, font, name, cx, y, hp, colour=LABEL):
     x = int(cx) - 15
     img[y:y + 4, x:x + 31] = 0
     img[y + 1:y + 3, x + 1:x + 1 + round(29 * hp / 100)] = colour
-    outlined(img, font, name, cx, y - 4, colour)
+    outlined(img, font, name, cx + font.width(name) % 2, y - 3, colour)      # exactly where the client draws it
 
 
 def plain(img, font, text, x, base, colour=(200, 200, 200)):

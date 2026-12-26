@@ -75,7 +75,7 @@ class Equipment:
             self.wait[k] = (j, n, t0)
             if n >= self.hold:
                 if self.now[k] is not None:
-                    out.append({'t': round(t0, 2), 'slot': k, 'from': self.now[k], 'to': i})
+                    out.append({'t': round(t0, 2), 'slot': k, 'from': self.now[k], 'to': i, 'known': round(t, 2)})
                 self.now[k] = i
                 self.wait.pop(k)
         return out
@@ -142,7 +142,7 @@ class Amounts:
             need = 0 if not m else 2 if was is None else 40 if hidden else 2 if abs(m[0] - was) <= max(10, .02 * was) else 5      # a big jump: often a wrong digit
             if m and m[1] >= need:
                 if m[0] != was and not (len(b) < len(a) and a.endswith(b)):
-                    out.append({'t': round(m[2], 2), **key, 'from': was, 'to': m[0]})
+                    out.append({'t': round(m[2], 2), **key, 'from': was, 'to': m[0], 'known': round(t, 2)})
                 self.count[i], self.maybe[i] = m[0], None
         return out
 
@@ -244,21 +244,27 @@ class Cooldowns:
 
 
 def moving_pictures(events: list[dict], looks: dict[str, list[np.ndarray]], quick: float = 4., times: int = 4) -> list[dict]:
-    """Remove "changes" to an unknown picture and those of one animated item: two similar pictures that come back again and
-    again after a short time."""
+    """Remove "changes" to an unknown picture and those of one animated item: two similar pictures that come back again and again after a
+    short time.  Nobody changes the backpack like that, so its pictures can be different.  Only earlier changes are asked, so the first few of an
+    animated item stay."""
     out = []
     for k in WORN:
-        E = [e for e in events if e['slot'] == k and e['from'] and e['to'] and e['from'] != e['to']]
-        back: Counter = Counter(frozenset((a['from'], a['to'])) for a, b in zip(E, E[1:]) if a['from'] == b['to'] and b['t'] - a['t'] < quick)
-        total = Counter(frozenset((e['from'], e['to'])) for e in E)
-        same = set()
-        for p, n in back.items():
-            i, j = sorted(p) if len(p) == 2 else (0, 0)
-            if n >= times and n >= .6 * total[p] and i and max(i, j) <= len(looks[k]):
-                d = np.abs(looks[k][i - 1].astype(np.float32) - looks[k][j - 1].astype(np.float32)).max(axis=2)
-                if (d > 40).mean() < .3:
-                    same.add(p)
-        out += [e for e in E if frozenset((e['from'], e['to'])) not in same]
+        back, total, before = Counter(), Counter(), None
+        same: dict[frozenset, bool] = {}
+        for e in sorted((e for e in events if e['slot'] == k and e['from'] and e['to'] and e['from'] != e['to']), key=lambda e: e.get('known', e['t'])):
+            p = frozenset((e['from'], e['to']))
+            total[p] += 1
+            if before and before['from'] == e['to'] and e['t'] - before['t'] < quick:
+                back[frozenset((before['from'], before['to']))] += 1
+            before = e
+            if back[p] >= times and back[p] >= .6 * total[p] and max(p) <= len(looks[k]):
+                if p not in same:
+                    i, j = p
+                    x, y = (looks[k][n - 1].astype(np.float32) for n in (i, j))
+                    same[p] = k == 'backpack' or bool((np.abs(x - y).max(axis=2) > 40).mean() < .3)
+                if same[p]:
+                    continue
+            out.append(e)
     return sorted(out, key=lambda e: e['t'])
 
 

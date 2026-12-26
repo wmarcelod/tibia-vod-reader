@@ -1,4 +1,7 @@
-"""Lines of the chat window: time, speaker, level, text.  The chat uses the same font as the panels."""
+"""Lines of the chat window: time, speaker, level, text.  The chat uses the same font as the panels.
+
+Two chat windows can stand side by side (often the Server Log on the right): :func:`split` finds the border.  What a line of the Server Log means
+is in :mod:`serverlog`."""
 from __future__ import annotations
 
 import re
@@ -19,6 +22,20 @@ CLOCK = re.compile(r'\d\d:\d\d(:\d\d)?')
 LOOKALIKE = str.maketrans('ZzOoIl!|iSsB', '220011111558')
 ROUND = str.maketrans('oe1l!|', 'aaiiii')          # letters that look the same in a soft video
 PITCH = (12, 15)                    # rows between two lines
+LONG = 300                          # bright pixels of one row of a long line
+HEAD = 120                          # columns of the clock and the first word
+UNITS = 'hitpoint', 'hitpoints', 'mana', 'experience'
+
+
+def split(area: np.ndarray) -> int | None:
+    """First column of the second chat window: right of a light line from top to bottom that has a dark line at its right side."""
+    if area.shape[1] < 400 or area.shape[0] < 40:
+        return None
+    g = area[4:44].max(axis=2).astype(np.int16)                      # the box of the chat can reach below the chat, so only its first rows count
+    a = g[:, 150:-150]
+    line = (a > 85) & (a - np.minimum(g[:, 151:-149], g[:, 152:-148]) > 35)
+    k = np.nonzero(line.mean(0) > .9)[0]                             # letters are never this high
+    return 152 + int(k[k <= k[0] + 40][-1]) if len(k) else None      # the scroll bar of the first window has light lines too
 
 
 def _time(t: str) -> str:
@@ -57,23 +74,42 @@ class Chat:
             return '', 0.
         n = next((i for i in range(1, len(z)) if z[i][0] - z[i - 1][1] > 50), len(z))      # the scroll bar is not text
         x1 = min(g.shape[1], z[n - 1][1] + 5)
-        best = ('', 0.)
-        for b in (base, base - 1, base + 1):
-            if b - ASCENT < 0 or b + DESCENT > g.shape[0]:
-                continue
-            r = read_plain(g[b - ASCENT:b + DESCENT, max(0, z[0][0] - 4):x1], self.gl, CHARSET)
-            if r and r.text and r.conf > best[1]:
-                best = (_time(r.text.strip()), min(1., r.conf))
-            if best[1] > .9:
+        x0 = max(0, z[0][0] - 4)
+        rows = [b for b in (base, base - 1, base + 1) if b - ASCENT >= 0 and b + DESCENT <= g.shape[0]]
+        ways = []
+        for b in rows:                                               # the first letters show the exact row and column
+            r = read_plain(g[b - ASCENT:b + DESCENT, x0:min(x1, x0 + HEAD)], self.gl, CHARSET)
+            if r and r.text:
+                ways.append((r.conf, b, r.x0))
+            if r and r.conf > .97:
                 break
-        return best
+        if not ways:
+            return '', 0.
+        _, b, at = max(ways, key=lambda w: w[0])
+        r = read_plain(g[b - ASCENT:b + DESCENT, x0:x1], self.gl, CHARSET, at)
+        if not r or not r.text:
+            return '', 0.
+        text = r.text if r.conf > .97 or SPEAKER.match(_time(r.text.strip())[9:]) else self._amounts(g, b, x0 + r.x0, r.text)
+        return _time(text.strip()), min(1., r.conf)
+
+    def _amounts(self, g: np.ndarray, base: int, x: int, text: str) -> str:
+        """Read the number before "hitpoints", "mana" and "experience" again with digits only: in a soft video "2T3" is 213."""
+        W = list(re.finditer(r'-[LJl]\S*|\S+?(?=-[LJl]|\s|$)', text))                      # "loses-L611" is "loses 1611"
+        for w, unit in reversed(list(zip(W, W[1:]))):
+            if len(w[0]) > 9 or w[0].lower() in ('your', 'more', 'of', 'the') or not get_close_matches(unit[0].lower().strip('.,'), UNITS, 1, .7):
+                continue
+            a, b = (x + self.gl.font.width(text[:i]) for i in (w.start(), w.end()))
+            r = read_plain(g[base - ASCENT:base + DESCENT, max(0, a + 2 if w[0][0] == '-' else a - 3):b + 3], self.gl, '0123456789,')
+            if r and r.conf > .6 and re.fullmatch(r'\d{1,3}(,?\d{3})*|\d+', r.text.strip()):
+                text = f'{text[:w.start()].rstrip()} {r.text.strip()}{text[w.end():]}'
+        return text
 
     def read(self, area: np.ndarray) -> list[tuple[str, float]]:
         """Whole lines that are visible now, from top to bottom.  ``area``: the chat at client scale."""
         g = area.max(axis=2)
         out: list[tuple[str, float]] = []
         last = -99
-        for b in find_lines(g):
+        for b in find_lines(g, most=LONG):
             if b - ASCENT < 0 or b + DESCENT > g.shape[0]:
                 continue
             t, c = self._remember(g[b - ASCENT:b + DESCENT], lambda: self._line(g, b))
@@ -86,6 +122,23 @@ class Chat:
                 out[-1] = (f'{out[-1][0]} {t}', min(out[-1][1], round(c, 2)))
                 last = b
         return out
+
+
+class Windows:
+    """The chat, or two chats side by side."""
+
+    def __init__(self, gl: Glyphs):
+        self.left, self.right = Chat(gl), Chat(gl)
+        self.border: int | None = None
+
+    def read(self, area: np.ndarray) -> list[list[tuple[str, float]]]:
+        """-> lines of every window.  A picture of the stream can look like a border: only a window with clock lines is a window."""
+        k = split(area)
+        two = self.right.read(area[:, k:]) if k else []
+        if two or (k and self.border and abs(k - self.border) < 4):
+            self.border = k
+            return [self.left.read(area[:, :k - 2]), two]
+        return [self.left.read(area)]
 
 
 def _same(a: str, b: str) -> bool:

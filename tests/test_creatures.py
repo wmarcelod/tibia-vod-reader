@@ -1,7 +1,10 @@
+from collections import Counter
+
 import cv2
 import pytest
 
 from conftest import label, noise, outlined
+from tibia_vod_reader import reader
 from tibia_vod_reader.creatures import Reader
 from tibia_vod_reader.font import ASCENT
 from tibia_vod_reader.names import Book
@@ -66,3 +69,15 @@ def test_a_player_between_two_tiles_of_a_small_video(font):
     r.read(G)
     o = r.find_names(['Bubble', 'Cachero'], [], G, [(200, 60, 330, 100)])
     assert [k.name for k in o] == ['Bubble'] and abs(o[0].y - 191) <= 1 and abs(o[0].cx - 143 - font.width('Bubble') / 2) <= 3
+
+
+def test_own_name():
+    """The party list never shows the own character, so a name of the list in the middle of the picture is somebody else."""
+    others = ['Some Knight', 'Some Druid']
+    hunt = reader.hunters(Counter({'Some Knight': 9, 'Some Dru1d': 9, 'Blue Monk': 8, 'x': 1}), others)
+    assert hunt == ['Blue Monk']
+    assert reader.own_name({'Some Knight': 12, 'Blue Monk': 5}, others, hunt, 4.) == 'Blue Monk'
+    assert reader.own_name({'Some Knight': 12, 'Blue Monk': 1}, others, [], 4.) is None
+    assert reader.own_name({'Some Knight': 12}, others, hunt, 4.) == 'Blue Monk'    # not in the list, but in the party hunt
+    assert reader.own_name({'Some Knight': 12}, others, ['Blue Monk', 'Red Monk'], 4.) is None
+    assert reader.own_name({'Some Knight': 12}, [], hunt, 4.) == 'Some Knight'      # no party list in the picture

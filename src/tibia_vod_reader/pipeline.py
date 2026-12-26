@@ -1,21 +1,32 @@
 """Whole videos: find the layouts, learn the names, read the frames (in several processes) and write one JSON object per line."""
 from __future__ import annotations
 
+import hashlib
 import json
+import math
+import re
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 from importlib.metadata import PackageNotFoundError, version
+from typing import Iterator
 
 import numpy as np
 
-from . import chat, events, layout as lo, slots, video
+from . import chat, events, layout as lo, lists, numbers, serverlog, signs, slots, tracks, video, view
+from .counters import TYPES, member_records
+from .fetch import origin
+from .gamedata import client_dir, creature_names
+from .message import SENTENCES
 from .names import known_name
-from .reader import FrameReader, Known, learn
-from .speech import spell_book
+from .reader import FrameReader, Known, learn, measured
+from .results import results
+from .spells import spell_book
+from .vitals import check
 
-FORMAT = 1
+FORMAT = 2
+SELF = 'hp', 'hp_max', 'hp_pct', 'hp_conf', 'mana', 'mana_max', 'mana_pct', 'mana_conf', 'conf'
 
 
 @dataclass
@@ -29,8 +40,12 @@ class Options:
     me: str | None = None
     lists_every: float = 1.0
     tables_every: float = 5.0
+    members_every: float = 2.0                                       # Party Hunt panel
     chunk: float = 60.0
     names_every: float = 1200.0                                      # a long video shows other creatures later: learn the names again
+    vocabulary: dict | None = None                                   # {me, players, monsters}: use exactly these names and learn none
+    official: bool | None = None                                     # does the video show the official game?  Only the person knows
+    numbers: bool = False                                            # floating numbers: more pictures per second
 
 
 # -- layouts ----------------------------------------------------------------------------------------------------------------
@@ -84,11 +99,12 @@ def find_layouts(info: video.VideoInfo, start: float = 0., end: float | None = N
 
 
 def learn_names(path: str, lay: dict, o: dict, a: float, b: float, known: dict, n: int = 40) -> dict:
-    """Names in one part of the video.  (Arguments and result are plain values, because this also runs in other processes.)"""
+    """Names in one part of the video, and how the labels are drawn there.  With names from a file only the second is looked for.
+    (Arguments and result are plain values, because this also runs in other processes.)"""
     lay_, opt = lo.Layout.from_dict(lay), Options(**o)
     S = [q for _, q in video.sample(video.probe(path), n, a, b)]
-    k = learn(lay_, [q for q in S if lo.check(q, lay_) >= .45] or S, opt.client, Known(**known))
-    return asdict(k)
+    S, k = [q for q in S if lo.check(q, lay_) >= .45] or S, Known(**known)
+    return asdict(measured(lay_, S, k) if opt.vocabulary else learn(lay_, S, opt.client, k))
 
 
 def all_names(info: video.VideoInfo, lay: lo.Layout, o: Options, a: float, b: float, before: Known, pool=None) -> list[tuple[float, Known]]:
@@ -107,16 +123,53 @@ def all_names(info: video.VideoInfo, lay: lo.Layout, o: Options, a: float, b: fl
     return list(zip(ends, out))
 
 
+def names_file(path: str) -> dict:
+    """Names from a JSON file with ``me``, ``players`` and ``monsters``, or from the ``layout`` records of another reading (.jsonl)."""
+    with open(path, encoding='utf-8-sig') as f:
+        text = f.read()
+    try:
+        rows = [json.loads(text)]
+    except ValueError:
+        try:
+            rows = [r for r in map(json.loads, filter(str.strip, text.splitlines())) if r.get('type') == 'layout']
+        except (ValueError, AttributeError):
+            rows = []
+    if not rows or not all(isinstance(r, dict) and ('players' in r or 'monsters' in r) for r in rows):
+        raise ValueError(f'{path}: no lists "players" and "monsters" were found')
+    names = lambda k: list(dict.fromkeys(str(n) for r in rows for n in r.get(k) or []))
+    me = next((r['me'] for r in rows if r.get('me')), None)
+    return {'me': me, 'players': names('players') + ([me] if me and me not in names('players') else []), 'monsters': names('monsters')}
+
+
+def vocabulary(o: Options, known: list[Known]) -> dict:
+    """Where each list of names comes from, and its hash: two readings with the same hashes can be put together.  ``video``: learned from
+    pictures of the whole part, so also from later ones than the record that uses the name."""
+    def entry(names, *where: str) -> dict:
+        names = sorted(set(names))
+        return {'from': list(where), 'names': len(names), 'sha256': hashlib.sha256('\n'.join(names).encode()).hexdigest()[:16]}
+    fixed = ['file'] if o.vocabulary else []
+    client = creature_names(client_dir(o.client))
+    return {'spells': entry(spell_book(), 'package'), 'creatures': entry(client, *(['client'] if client else [])),
+            'players': entry((n for k in known for n in k.players), *(['person'] if o.names or o.me else []), *(fixed or ['video'])),
+            'monsters': entry((n for k in known for n in k.creatures), *(fixed or ['video']))}
+
+
 # -- reading ----------------------------------------------------------------------------------------------------------------
 
 def _work(path: str, lay: dict, known: dict, o: dict, a: float, b: float) -> dict:
     import cv2
     cv2.setNumThreads(1)
     opt = Options(**o)
-    R = FrameReader(lo.Layout.from_dict(lay), Known(**known), opt.client, opt.lists_every, opt.tables_every)
-    out = [R.read(t, q) for t, q in video.frames(video.probe(path), opt.fps, a, b)]
+    R = FrameReader(lo.Layout.from_dict(lay), Known(**known), opt.client, opt.lists_every, opt.tables_every, opt.members_every, opt.numbers)
+    k = max(1, math.ceil(numbers.RATE / opt.fps - .01)) if R.numbers else 1
+    out: list[dict] = []
+    for i, (t, q) in enumerate(video.frames(video.probe(path), opt.fps * k, a, b)):
+        if i % k == 0:
+            out.append(R.read(t, q))
+        elif 'numbers' in out[-1]:
+            out[-1]['numbers'].append(R.between(t, q))
     return {'frames': out, 'worn': {k: v.seen for k, v in R.equipment.looks.items()}, 'icons': R.cooldowns.looks.seen,
-            'worn_now': R.equipment.now}
+            'worn_now': R.equipment.now, 'first': R.first, 'last': R.last, 'cover': R.cover}
 
 
 def read_segment(info: video.VideoInfo, lay: lo.Layout, known: list[tuple[float, Known]], o: Options, pool=None, say=print) -> tuple[list[dict], dict]:
@@ -130,6 +183,8 @@ def read_segment(info: video.VideoInfo, lay: lo.Layout, known: list[tuple[float,
     looks = {k: slots.Looks() for k in slots.WORN}
     icons = slots.Looks(16., .80, 120)
     worn: dict[str, int | None] = dict.fromkeys(slots.WORN)
+    inner = view.window(lay.width, lay.height, lay.rect('game_window'), lay.rect('minimap'))
+    cover, last = view.Cover(), []                                   # last: the small pictures at the end of the chunk before
     t0 = time.time()
     for i, r in enumerate(pool.map(_work, *zip(*args)) if pool else (_work(*x) for x in args)):
         m = {k: looks[k].merge(_as_looks(v)) for k, v in r['worn'].items()}
@@ -145,10 +200,16 @@ def read_segment(info: video.VideoInfo, lay: lo.Layout, known: list[tuple[float,
                 r['frames'][0].setdefault('equipment', []).append({'t': round(r['frames'][0]['t'], 2), 'slot': k, 'from': worn[k], 'to': v})
         for k, v in r['worn_now'].items():
             worn[k] = m[k].get(v, 0) if v else worn[k]
+        for j, (f, k) in enumerate(zip(r['frames'], r['first'])):    # the first two pictures of a chunk did not know the ones before
+            f.update(view.follows((last + r['first'][:j])[-2:], k, inner))
+        cover.merge(r['cover'])
+        last = (last + r['last'])[-2:]
         frames += r['frames']
         say(f'  {min(b, args[i][5]):.0f} / {b:.0f} s   ({(args[i][5] - a) / max(.1, time.time() - t0):.2f} x real time)')
     empty = {k: [i + 1 for i, s in enumerate(v.seen) if slots.is_empty(s)] for k, v in looks.items()}
-    return frames, {'empty': empty, 'looks': {k: v.seen for k, v in looks.items()}}
+    own = {'bars': lay.has('hp'), 'table': lay.has('skills'), 'numbers': bool(lay.parts['hp'].get('numbers')) if lay.has('hp') else lay.has('skills')}
+    return frames, {'empty': empty, 'looks': {k: v.seen for k, v in looks.items()}, 'own': own, 'covered': cover.mask(),
+                    'tile': (lay.tile[0] / lay.scale.x, lay.tile[1] / lay.scale.y) if lay.has('game_window') else None}
 
 
 def _as_looks(seen: list[np.ndarray]) -> slots.Looks:
@@ -167,21 +228,73 @@ def _first_worn(r: dict, m: dict) -> dict:
 
 # -- events and records -----------------------------------------------------------------------------------------------------
 
+FAMILIAR = re.compile(r'(knight|paladin|druid|sorcerer|monk) familiar', re.I)                       # the only summons that have their own name
+
+
+def _creature(q: dict, kind: dict[str, str], clear: dict) -> dict:
+    """One row of ``creatures``.  A player whose name is not known has no ``cast_visible``: his words would be those of somebody else."""
+    r = tracks.row(q, kind)
+    if r['kind'] == 'player' and q['name']:
+        r['cast_visible'] = q['seen'] and clear.get(q['name'], False)
+    return r
+
+
+def missing(v: dict | None, own: dict) -> str | None:
+    """Why health or mana is null.  ``own``: what this layout has: ``bars`` with or without ``numbers``, or the ``table`` of the Skills panel."""
+    if v and None not in (v['hp'], v['mana']):
+        return None
+    if not own.get('bars') and not own.get('table') or not own.get('numbers') and v and None not in (v['hp_pct'], v['mana_pct']):
+        return 'not in this layout'                                  # no bar at all, or a bar without a number
+    empty = lambda k: v[k] is None and not v[k + '_pct']
+    return 'covered' if not v or empty('hp') and empty('mana') else 'unreadable'
+
+
+def confidences(r: dict) -> Iterator[tuple[str, float]]:
+    """(kind, conf) of every value in a record that has a confidence.  Rows that were filled in have none of their own."""
+    if r.get('conf') is not None and r['type'] != 'summary':
+        yield r['type'], r['conf']
+    for k in ('self', 'position', 'step'):
+        if (r.get(k) or {}).get('conf') is not None:
+            yield k, r[k]['conf']
+    for k in ('creatures', 'party_list', 'battle_list', 'values'):
+        for q in r.get(k) or []:
+            if q.get('conf') is not None and q.get('seen', True):
+                yield 'panel' if k == 'values' else k, q['conf']
+
+
+def spread(c: Counter) -> dict:
+    """{value: times} -> number of values, the value that 10 % are not above, and the median."""
+    V, n = sorted(c.items()), sum(c.values())
+    at = lambda q: next(v for i, (v, _) in enumerate(V) if sum(k for _, k in V[:i + 1]) >= q * n)
+    return {'n': n, 'p10': at(.1), 'median': at(.5)}
+
+
 def records(frames: list[dict], known: Known, extra: dict, o: Options) -> list[dict]:
     """Raw frames of one segment -> output records, sorted by time."""
     spells = spell_book()
+    frames = [f if v is None else {**f, 'vitals': v} for f, v in zip(frames, check([f.get('vitals') for f in frames]))]
     good = [f for f in frames if 'labels' in f]
-    E, cam = events.casts(good, known.me)
+    sight = lambda f: view.clear(f['players'], f['talk'], known.me, extra.get('covered'), extra['tile']) if extra.get('tile') else {}
+    clear = [f['clear'] if 'clear' in f else sight(f) for f in good]
+    E, cam = events.casts([{**f, 'clear': k} for f, k in zip(good, clear)], known.me)
     casts = events.possible(E, spells)
-    tracks = events.follow([{'t': f['t'], 'labels': f['labels'], 'pos': f['pos'] if f.get('pos') and f['pos'][4] >= 1 else None} for f in good],
-                           cam, known.me, set(known.players))
+    pair = lambda f: f.get('pair') if f.get('pair') and f['pair'].dx is not None else None
+    followed, way, _ = tracks.follow([{'t': f['t'], 'labels': f['labels'], 'pos': (*f['pos'][:3], max(1, round(1 / f['pos'][4]))) if f.get('pos') else None,
+                                       'step': (pair(f).dx, pair(f).dy, pair(f).conf) if pair(f) else None} for f in good], cam, known.me, set(known.players))
+    floors = signs.floors(frames)
+    last = frames[-1]['t'] if frames else 0.
     icon_names = slots.name_icons([e for f in frames for e in f.get('icons') or []], [(e['t'], e['spell'].split(' "')[0]) for e in casts if e['who'] == known.me])
-    T = {id(f): L for f, L in zip(good, tracks)}
-    kind = {**dict.fromkeys(known.creatures, 'monster'), **dict.fromkeys(known.players, 'player')}
+    T = {id(f): (L, p, k) for f, L, p, k in zip(good, followed, way, clear)}
+    kind = {**{n: 'summon' if FAMILIAR.fullmatch(n) else 'monster' for n in known.creatures}, **dict.fromkeys(known.players, 'player')}
+    names = [*known.players, *known.creatures]
     out: list[dict] = []
     gap = None
     used: dict[str, int] = {}
-    lines: list | None = None
+    lines: dict[int, list] = {}                                      # what each chat window showed before
+    heard: list[tuple[float, float, str]] = []                       # new chat lines, for the clock
+    status: tuple[str, float] = '', -1e9                             # sentence of the status line and when it was seen
+    party: list[tuple[float, list[dict]]] = []
+    before = None
     for f in frames:
         t = round(f['t'], 2)
         if 'vitals' not in f:
@@ -189,19 +302,30 @@ def records(frames: list[dict], known: Known, extra: dict, o: Options) -> list[d
             gap['end'] = t
             continue
         if gap:
-            out.append(gap)
+            out.append({**gap, 'known': t})
             gap = None
         r: dict = {'type': 'frame', 't': t}
+        p = f.get('pair')
+        if p and p.same:
+            r['repeated'] = True
         v = f['vitals']
-        r['self'] = {k: v[k] for k in ('hp', 'hp_max', 'hp_pct', 'mana', 'mana_max', 'mana_pct', 'conf')} if v and any(v[k] is not None for k in ('hp', 'hp_pct', 'mana', 'mana_pct')) else None
+        why = missing(v, extra.get('own', {}))
+        r['self'] = {k: v[k] for k in SELF} if v and why != 'covered' and any(v[k] is not None for k in ('hp', 'hp_pct', 'mana', 'mana_pct')) else None
+        if why:
+            r['self_why'] = why
         if f.get('pos'):
             x, y, z, c, zoom = f['pos']
             r['position'] = {'x': x, 'y': y, 'z': z, 'conf': round(c, 2), 'error': 1 if zoom >= 1 else int(1 / zoom)}
         elif f.get('floor'):
             r['position'] = {'z': f['floor'][0], 'conf': round(f['floor'][1], 2)}
+        if id(f) in floors:
+            r['floor'] = True
         if id(f) in T:
-            r['creatures'] = [{'id': q['id'], 'name': q['name'], 'kind': kind.get(q['name'], 'unknown'), 'x': q['x'], 'y': q['y'], 'hp': q['hp'],
-                               'conf': q['conf'], **({} if q['seen'] else {'seen': False})} for q in T[id(f)]]
+            tracked, (x, y), seen = T[id(f)]
+            r['track'] = {'x': x, 'y': y}
+            r['step'] = {'dx': round(p.dx, 2), 'dy': round(p.dy, 2), 'conf': round(p.conf, 2)} if p and p.dx is not None else None
+            r['cast_visible'] = seen.get(known.me or '', False)
+            r['creatures'] = [_creature(q, kind, seen) for q in tracked]
         if f.get('groups') is not None:
             r['groups'] = [slots.GROUPS[i] for i in f['groups']]
         for k in ('party_list', 'battle_list'):
@@ -210,9 +334,23 @@ def records(frames: list[dict], known: Known, extra: dict, o: Options) -> list[d
                 r[k] = [{a: known_name(b, n) if a == 'name' else b for a, b in m.items() if a != 'y'} for m in f[k]]
         out.append(r)
         if f.get('chat'):
-            for text, c in chat.new_lines(lines, f['chat']) if lines else []:
-                out.append({'type': 'chat', 't': t, **chat.parse(text, c, spells)})
-            lines = f['chat']
+            for w, L in enumerate(f['chat'], 1):
+                for text, c in chat.new_lines(lines[w], L) if lines.get(w) and L else []:
+                    k = chat.parse(text, c, spells)
+                    out.append({'type': 'chat', 't': t, **k, **({'window': w} if len(f['chat']) > 1 else {})})
+                    heard.append((t, t if before is None else before, k['time']))
+                    m = serverlog.meaning(k['text'], names, known.me) if k['who'] is None else None
+                    if m:
+                        out.append({'type': 'log', 't': t, 'time': k['time'], **m, 'conf': c})
+                lines[w] = L or lines.get(w)
+        before = t
+        if f.get('message'):
+            text, c = f['message']
+            if text != status[0] or t - status[1] > 1.:
+                out.append({'type': 'message', 't': t, 'text': text, 'kind': SENTENCES[text], 'conf': c})
+            status = text, t
+        if f.get('members'):
+            party.append((t, f['members']))
         if f.get('used'):
             n, item, c = f['used']
             was = used.get(item)
@@ -223,17 +361,33 @@ def records(frames: list[dict], known: Known, extra: dict, o: Options) -> list[d
         out += [{'type': 'amount', **e} for e in f.get('amounts') or [] if e['from'] is not None]
         for e in f.get('icons') or []:
             w = icon_names.get(e['icon'])
-            out.append({'type': 'cooldown', **e, 'spell': w[0] if w else None})
+            out.append({'type': 'cooldown', **e, 'spell': w[0] if w else None, 'known': round(last + events.AFTER, 2)})      # the name comes from the whole part
         for k, L in (f.get('tables') or {}).items():
             if L:
-                out.append({'type': 'panel', 't': t, 'panel': k, 'values': [{'label': a, 'value': b, 'conf': c} for a, b, c in L]})
+                own = {n.lower(): n for n in known.creatures} if k == 'Input Analyser' else {}                          # lines "name  27.5%"
+                out.append({'type': 'panel', 't': t, 'panel': k, 'values': [{'label': _source(a, own), 'value': b, 'conf': c} for a, b, c in L]})
     if gap:
-        out.append(gap)
+        out.append({**gap, 'known': round(last + events.AFTER, 2)})
+    out += [{**r, 'known': round(last + events.AFTER, 2)} for r in member_records(party, known.players)]                 # all readings decide which ones are right
     out += [{'type': 'cast', **e} for e in casts]
+    clocks, jumps = signs.clocks(heard)
+    out += [{'type': 'clock', **e} for e in clocks] + [{'type': 'cut', **e} for e in signs.cuts(good, followed, jumps)]
+    out += numbers.records([p for f in frames for p in f.get('numbers') or []])
     for e in slots.moving_pictures([e for f in frames for e in f.get('equipment') or []], extra['looks']):
         em = extra['empty'].get(e['slot'], [])
         out.append({'type': 'equip', **e, 'empty_before': e['from'] in em, 'empty_after': e['to'] in em})
-    return sorted(out, key=lambda r: r['t'])
+    out.sort(key=lambda r: r['t'])
+    return sorted(out + results(out, known.me), key=lambda r: r['t'])
+
+
+def _source(text: str, creatures: dict[str, str]) -> str:
+    """Creature of a line in "Damage Sources".  The client cuts long names ("stone gol...")."""
+    if not creatures or text in lists.LABELS or text in TYPES or len(text) < 4:
+        return text
+    n = list(creatures)
+    k = known_name(text.lower(), n)
+    k = k if k in creatures else known_name(text.lower() + '...', n)
+    return creatures.get(k, text)
 
 
 def run(path: str, out: str, o: Options, layouts: list[lo.Layout] | None = None, source: dict | None = None, say=print) -> dict:
@@ -253,28 +407,44 @@ def run(path: str, out: str, o: Options, layouts: list[lo.Layout] | None = None,
     except PackageNotFoundError:
         ver = 'dev'
     count: Counter = Counter()
+    sure: dict[str, Counter] = defaultdict(Counter)
     pool = ProcessPoolExecutor(o.jobs) if o.jobs > 1 else None
     try:
         with open(out, 'w', encoding='utf-8') as f:
             def put(r: dict) -> None:
                 count[r['type']] += 1
+                for k, v in confidences(r):
+                    sure[k][v] += 1
                 f.write(json.dumps(r, ensure_ascii=False, separators=(',', ':')) + '\n')
-            put({'type': 'meta', 't': o.start, 'format': FORMAT, 'version': ver, 'video': {**info.as_dict(), 'source': source}, 'fps': o.fps, 'start': o.start, 'end': o.end})
-            before = Known(players=list(dict.fromkeys(o.names + ([o.me] if o.me else []))), me=o.me)
-            for i, lay in enumerate(layouts):
+            fixed = o.vocabulary or {'me': None, 'players': [], 'monsters': []}
+            me = o.me or fixed['me']
+            before = Known(players=list(dict.fromkeys(o.names + ([me] if me else []) + fixed['players'])), me=me, creatures=list(fixed['monsters']))
+            parts = []
+            for i, lay in enumerate(layouts):                        # all names first: the first record says where they come from
                 a, b = max(o.start, lay.start), min(o.end, lay.end or o.end)
-                say(f'part {i + 1} of {len(layouts)}: {a:.0f}-{b:.0f} s, learning names ...')
-                known = all_names(info, lay, o, a, b, before, pool)
+                say(f'part {i + 1} of {len(layouts)}: {a:.0f}-{b:.0f} s, {"names from the file" if o.vocabulary else "learning names ..."}')
+                if o.vocabulary:
+                    known = [(b, Known(**learn_names(info.path, lay.as_dict(), asdict(o), a, b, asdict(before))))]
+                else:
+                    known = all_names(info, lay, o, a, b, before, pool)
                 k = Known(**asdict(known[0][1]))
                 k.creatures = list(dict.fromkeys(c for _, w in known for c in w.creatures))
-                before = Known(players=k.players, me=k.me)
+                before = before if o.vocabulary else Known(players=k.players, me=k.me)
                 say(f'  own character: {k.me or "not found"}; players: {", ".join(k.players) or "-"}; monsters: {", ".join(k.creatures) or "-"}')
+                parts.append((a, b, lay, known, k))
+            put({'type': 'meta', 't': o.start, 'format': FORMAT, 'version': ver, 'video': {**info.as_dict(), 'source': source}, 'fps': o.fps,
+                 'start': o.start, 'end': o.end, 'source': origin(source and source['address'], path), 'official': o.official,
+                 'vocabulary': vocabulary(o, [k for *_, k in parts])})
+            for i, (a, b, lay, known, k) in enumerate(parts):
+                if len(parts) > 1:
+                    say(f'reading part {i + 1} of {len(parts)} ...')
                 put({'type': 'layout', 't': a, 'end': b, 'me': k.me, 'players': k.players, 'monsters': k.creatures, 'scale': [lay.scale.x, lay.scale.y],
-                     'blur': lay.scale.blur, 'available': {p: lay.has(p) or bool(lay.parts.get(p, {}).get('found')) for p in lo.PARTS}})
+                     'blur': lay.scale.blur, 'labels': k.labels(), 'available': {p: lay.has(p) or bool(lay.parts.get(p, {}).get('found')) for p in lo.PARTS}})
                 frames, extra = read_segment(info, lay, known, Options(**{**asdict(o), 'start': a, 'end': b}), pool, say)
                 for r in records(frames, k, extra, o):
                     put(r)
-            s = {'type': 'summary', 't': o.end, 'records': dict(count), 'seconds': round(time.time() - t0, 1), 'speed': round((o.end - o.start) / (time.time() - t0), 2)}
+            s = {'type': 'summary', 't': o.end, 'records': dict(count), 'conf': {k: spread(c) for k, c in sorted(sure.items())},
+                 'seconds': round(time.time() - t0, 1), 'speed': round((o.end - o.start) / (time.time() - t0), 2)}
             put(s)
     finally:
         if pool:

@@ -1,6 +1,9 @@
 """The parts of the window that work without a window."""
 import json
+import os
 import re
+
+import pytest
 
 from tibia_vod_reader import cli, gui
 
@@ -15,7 +18,8 @@ def test_every_text_is_in_both_languages():
 def test_the_command_line_accepts_the_arguments_of_the_window():
     p = cli._parser()
     a = p.parse_args(gui.arguments('run', 'hunt.mp4', 'out', 60., 90.5, 'Some Knight', False, 3))
-    assert (a.cmd, a.start, a.end, a.me, a.no_client, a.jobs) == ('run', 60., 90.5, 'Some Knight', True, 3)
+    assert (a.cmd, a.start, a.end, a.me, a.no_client, a.jobs, a.numbers) == ('run', 60., 90.5, 'Some Knight', True, 3, False)
+    assert p.parse_args(gui.arguments('run', 'hunt.mp4', 'out', numbers=True)).numbers
     assert a.out.endswith('hunt_60-90.jsonl')
     a = p.parse_args(gui.arguments('run', 'hunt.mp4', 'out', layout='x.json'))
     assert (a.cmd, a.layout, a.start, a.no_client) == ('read', 'x.json', None, False)
@@ -32,6 +36,50 @@ def test_a_correction_on_the_command_line():
     assert a.none and a.box is None
     assert p.parse_args(gui.fix_arguments('hunt.mp4', 'out', None, None, 'x.json', 1, 'chat', (0, 0, 9, 9), False)).exact
     assert {k for k in gui.FIXABLE} <= gui.TEXT['pt'].keys()
+
+
+def test_analyse_arguments():
+    p = cli._parser()
+    a = p.parse_args(gui.analyse_arguments(['v/my hunt.jsonl'], 'pt'))
+    assert (a.cmd, a.files, a.html, a.lang, a.json, a.anonymous) == ('analyse', ['v/my hunt.jsonl'], 'v/my hunt.report.html', 'pt', None, False)
+    a = p.parse_args(gui.analyse_arguments(['v/a.b.jsonl', 'w/c.jsonl'], 'en'))
+    assert (a.files, a.html) == (['v/a.b.jsonl', 'w/c.jsonl'], 'v/a.b.comparison.html')
+    a = p.parse_args(gui.tables_arguments('v/my hunt.jsonl'))
+    assert (a.cmd, a.files, a.out, a.csv, a.anonymous) == ('tables', ['v/my hunt.jsonl'], None, True, False)
+
+
+class Fields:
+    """The window without a window: only what the choice of the result file needs."""
+    fields, results, tr = gui.App.fields, gui.App.results, gui.TEXT['en']
+    result = result_of = None
+
+    def __init__(self, **k):
+        for n in ('video', 'from', 'to', 'folder'):
+            setattr(self, f'v_{n}', type('V', (), {'get': lambda _, v=k.get(n, ''): v})())
+
+
+def test_which_result_is_analysed(tmp_path, monkeypatch):
+    """The file that belongs to the fields, or the files that the person chooses."""
+    dialog = pytest.importorskip('tkinter.filedialog')
+    asked = []
+    monkeypatch.setattr(dialog, 'askopenfilenames', lambda **k: asked.append(k) or ('x/a.jsonl', 'x/b.jsonl'))
+    d, chosen = str(tmp_path), [os.path.normpath(p) for p in ('x/a.jsonl', 'x/b.jsonl')]
+    (tmp_path / 'my_hunt.jsonl').write_text('')
+    (tmp_path / 'my_hunt_60-90.jsonl').write_text('')
+    get = lambda **k: Fields(folder=d, **k).results()
+    assert get(video='C:/not here any more/my_hunt.mp4') == [os.path.join(d, 'my_hunt.jsonl')] and not asked
+    assert get(video='my_hunt.mp4', **{'from': '1:00', 'to': '1:30'}) == [os.path.join(d, 'my_hunt_60-90.jsonl')] and not asked
+    v = {'video': 'my_hunt.mp4'}
+    for k in ({}, v | {'from': 'x'}, v | {'to': '0:10'}, {'video': 'other.mp4'}, {'video': 'https://www.twitch.tv/videos/1'}):
+        n = len(asked)
+        assert get(**k) == chosen and len(asked) == n + 1 and asked[-1]['initialdir'] == d
+    f = Fields(folder=d, video='https://www.twitch.tv/videos/1')     # an address: the name of its file is known only after the reading
+    f.result, f.result_of = str(tmp_path / 'my_hunt.jsonl'), f.fields()
+    assert f.results() == f.results(several=False) == [f.result]
+    monkeypatch.setattr(dialog, 'askopenfilename', lambda **k: 'x/c.jsonl')
+    assert Fields(folder=d).results(several=False) == [os.path.normpath('x/c.jsonl')]
+    monkeypatch.setattr(dialog, 'askopenfilename', lambda **k: '')
+    assert Fields(folder=d).results(several=False) == []             # the person closed the window
 
 
 def test_messages_become_progress():

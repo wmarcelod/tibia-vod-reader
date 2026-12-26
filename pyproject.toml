@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tibia-vod-reader"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reads recorded Tibia videos: finds the interface by itself and writes creatures, health, mana, spells, items and position as JSON lines."
 readme = "README.md"
 license = "MIT"
@@ -15,6 +15,7 @@ keywords = ["tibia", "vod", "twitch", "ocr", "computer-vision"]
 
 [project.optional-dependencies]
 fetch = ["yt-dlp"]
+tables = ["pyarrow>=14"]
 test = ["pytest>=7"]
 
 [project.scripts]
@@ -27,7 +28,7 @@ tibia-vod-gui = "tibia_vod_reader.gui:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tibia_vod_reader = ["data/*.txt"]
+tibia_vod_reader = ["data/*.txt", "data/board.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -7,3 +7,6 @@ dist/
 *.jsonl
 *.layout.json
 *.layout*.png
+*.report.html
+*.comparison.html
+*.board.html

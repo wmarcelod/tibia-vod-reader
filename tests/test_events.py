@@ -30,29 +30,32 @@ def test_a_single_sighting_does_not_count():
     assert spells([frame(0), frame(.5, [('A', 1, 1, ['exori'])], [('A', (1, 1))]), frame(1.), frame(1.5)]) == []
 
 
+def test_the_text_that_hides_the_label_of_its_speaker_counts():
+    """The label was read in the picture before and is missing now, under the new text."""
+    F = [frame(0, [], [('A', (3, 1))]), frame(.5, [('A', 3, .4, ['exori'])]), frame(1., [('A', 3, .4, ['exori'])], [('A', (3, 1))])]
+    assert spells(F) == [(.5, 'A', 'exori')]
+    F = [frame(0, [], [('A', (3, 1))]), frame(.5, [('A', -2, 1, ['exori'])]), frame(1., [('A', -2, 1, ['exori'])], [('A', (3, 1))])]
+    assert spells(F) == []                                           # an old text, far from him
+
+
+def test_a_player_can_walk_between_two_labels():
+    """His label was not read in every picture: he can be some tiles away from the place that is known."""
+    F = [frame(0, [], [('A', (3, 1))]), frame(.5, [('A', 1, 0, ['exori'])]), frame(1., [('A', 1, 0, ['exori'])], [('A', (1, 1))])]
+    assert spells(F) == [(.5, 'A', 'exori')]
+    F = [frame(0), frame(.5, [('A', 3, 0, ['exori'])], [('A', (4, 1))]), frame(1., [('A', 3, 0, ['exori'])], [('A', (4, 1))])]
+    assert spells(F) == [(.5, 'A', 'exori')]
+
+
 def test_impossible_repeat():
     E = [{'t': t, 'who': 'A', 'spell': 'exori gran'} for t in (0, 1., 7.)]
     assert [e['t'] for e in events.possible(E, {'exori gran': 6.})] == [0, 7.]
 
 
-def test_a_hidden_creature_keeps_its_number():
-    m = lambda x, hp: {'name': 'Hero', 'x': x, 'y': 0, 'hp': hp, 'conf': .9}
-    F = [frame(0, labels=[m(2, 100)]), frame(.5, labels=[m(2, 90)]), frame(1.), frame(1.5, labels=[m(2, 70)]), frame(2.), frame(4.)]
-    T = events.follow(F, events.casts(F)[1])
-    assert [[(q['id'], q['x'], q['hp'], q['seen']) for q in L] for L in T] == [
-        [(1, 2, 100, True)], [(1, 2, 90, True)], [(1, 2, 90, False)], [(1, 2, 70, True)], [], []]
-
-
-def test_the_position_gives_the_camera_movement():
-    m = {'name': 'Hero', 'y': 0, 'hp': 100, 'conf': .9}
-    F = [frame(0, labels=[{**m, 'x': 4}], pos=(100, 100, 7)), frame(.5, labels=[{**m, 'x': 1}], pos=(103, 100, 7)), frame(1., labels=[{**m, 'x': 1}], pos=(103, 100, 7))]
-    assert {q['id'] for L in events.follow(F, events.casts(F)[1]) for q in L} == {1}
-
-
-def test_a_player_is_at_one_place():
-    a, b = {'name': 'Aya', 'x': 2, 'y': 1, 'hp': 90, 'conf': .95}, {'name': 'Aya', 'x': -4, 'y': 3, 'hp': 40, 'conf': .45}
-    R = [{'t': i * .5, 'labels': [dict(a)] + ([dict(b)] if i in (3, 4) else [])} for i in range(8)]
-    cam = [(r['t'], 0, 0, True) for r in R]
-    out = events.follow(R, cam, players=('Aya',))
-    assert [[(c['x'], c['y']) for c in L] for L in out[2:7]] == [[(2, 1)]] * 5
-    assert max(len(L) for L in events.follow(R, cam)) == 2           # monsters can have the same name
+def test_when_the_words_were_not_there_yet():
+    """``t_before`` is the last picture in which they could be read, not simply the one before."""
+    P = [('A', (1, 1))]
+    F = [{**frame(t / 2, [('A', 1, 1, ['exori'])] if t > 3 else [], P), 'clear': {'A': t != 3}} for t in range(8)]
+    c, = events.casts(F)[0]
+    assert (c['t'], c['t_before'], c['known'], c['seen']) == (2., 1., 2.5, 4)
+    F = [{**frame(t / 2, [('A', 1, 1, ['exori'])] if t > 9 else [], P), 'clear': {'A': t < 2}} for t in range(14)]
+    assert events.casts(F)[0][0]['t_before'] is None                 # too long ago

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import locale
 import os
 import queue
 import re
@@ -17,6 +16,7 @@ import sys
 import threading
 from collections import Counter
 
+from .analysis.texts import language
 from .cli import seconds
 from .fix import PARTS as FIXABLE
 from .video import packed
@@ -31,22 +31,27 @@ TEXT = {
         'from': 'From', 'to': 'to', 'time_help': 'For example 1:18:00. Leave empty to read the whole video.',
         'folder': 'Save in', 'me': 'Character', 'me_help': 'Only when the program does not find the name by itself.',
         'client': 'Use the Tibia installed on this computer (creature names and map)', 'jobs': 'Processes',
-        'check': 'Check the screen', 'read': 'Read the video', 'stop': 'Stop', 'open': 'Open the folder', 'picture': 'Open the picture',
+        'numbers': 'Floating numbers (experimental)',
+        'check': 'Check the screen', 'read': 'Read the video', 'analyse': 'Analyse', 'tables': 'Tables', 'stop': 'Stop',
+        'open': 'Open the folder', 'picture': 'Open the picture',
         'tab_screen': 'Screen', 'tab_result': 'Result', 'tab_log': 'Messages',
         'screen_empty': '“Check the screen” shows here what the program found.',
-        'result_empty': 'The summary appears here after “Read the video”.',
+        'result_empty': 'The summary appears here after “Read the video”. “Analyse” makes a page with charts from the result. “Tables” writes CSV files for a spreadsheet or for your own program.',
         'ready': 'Choose a video.', 'starting': 'Starting…', 'downloading': 'Downloading the video…',
         'looking': 'Looking for the parts of the screen…', 'learning': 'Learning the names, part {0} of {1}…',
-        'reading': 'Reading: {0} of {1}.', 'left': 'About {0} left.',
+        'reading': 'Reading: {0} of {1}.', 'left': 'About {0} left.', 'analysing': 'Analysing…',
+        'stopped_analyse': 'Stopped. No new report was made.', 'stopped_tables': 'Stopped. No new tables were made.',
+        'writing': 'Writing the tables…', 'done_tables': 'Done. The tables are in the folder {0}',
         'done_check': 'Done. See if the coloured boxes are in the right places. Correct them if not, then read the video.',
-        'done_read': 'Done. The result is in {0}', 'stopped': 'Stopped. The result is not complete.', 'failed': 'It did not work: {0}',
+        'done_read': 'Done. The result is in {0}', 'done_analyse': 'Done. The report is in {0}',
+        'stopped': 'Stopped. The result is not complete.', 'failed': 'It did not work: {0}',
         'no_video': 'Choose a video file or give an address first.', 'no_file': 'There is no file with this name:\n{0}',
         'bad_time': 'This is not a time: {0}\nUse 95, 1:35 or 0:01:35.', 'bad_range': 'The end must be after the start.',
         'whole': 'Without an end, the program downloads the video to its end. That can be many gigabytes.\n\nGo on?',
         'replace': 'This file is already there:\n{0}\n\nReplace it?', 'quit': 'The program is still working. Stop and close?',
         'no_ffmpeg': 'ffmpeg was not found. Install it and put it on the PATH.', 'no_client': 'No game client was found in this video.',
         'no_ytdlp': 'yt-dlp was not found. Install it (pip install yt-dlp) to use an address.',
-        'video_files': 'Video files', 'all_files': 'All files',
+        'video_files': 'Video files', 'result_files': 'Result files', 'all_files': 'All files',
         'found': 'Found', 'missing': 'Not found',
         'wrong': 'Is a part wrong? Choose it and draw the right box on the picture:', 'absent': 'Not on the screen', 'undo': 'Undo',
         'snap': 'Find the exact border', 'fixing': 'Looking near the box…', 'fixed': 'Done: {0}. The exact place was found near your box.',
@@ -66,22 +71,27 @@ TEXT = {
         'from': 'De', 'to': 'até', 'time_help': 'Por exemplo 1:18:00. Deixe vazio para ler o vídeo inteiro.',
         'folder': 'Salvar em', 'me': 'Personagem', 'me_help': 'Só quando o programa não acha o nome sozinho.',
         'client': 'Usar o Tibia instalado neste computador (nomes das criaturas e mapa)', 'jobs': 'Processos',
-        'check': 'Conferir a tela', 'read': 'Ler o vídeo', 'stop': 'Parar', 'open': 'Abrir a pasta', 'picture': 'Abrir a imagem',
+        'numbers': 'Números flutuantes (experimental)',
+        'check': 'Conferir a tela', 'read': 'Ler o vídeo', 'analyse': 'Analisar', 'tables': 'Tabelas', 'stop': 'Parar',
+        'open': 'Abrir a pasta', 'picture': 'Abrir a imagem',
         'tab_screen': 'Tela', 'tab_result': 'Resultado', 'tab_log': 'Mensagens',
         'screen_empty': '“Conferir a tela” mostra aqui o que o programa achou.',
-        'result_empty': 'O resumo aparece aqui depois de “Ler o vídeo”.',
+        'result_empty': 'O resumo aparece aqui depois de “Ler o vídeo”. “Analisar” faz do resultado uma página com gráficos. “Tabelas” grava arquivos CSV para uma planilha ou para o seu programa.',
         'ready': 'Escolha um vídeo.', 'starting': 'Começando…', 'downloading': 'Baixando o vídeo…',
         'looking': 'Procurando as partes da tela…', 'learning': 'Aprendendo os nomes, parte {0} de {1}…',
-        'reading': 'Lendo: {0} de {1}.', 'left': 'Faltam cerca de {0}.',
+        'reading': 'Lendo: {0} de {1}.', 'left': 'Faltam cerca de {0}.', 'analysing': 'Analisando…',
+        'stopped_analyse': 'Parado. Nenhum relatório novo foi feito.', 'stopped_tables': 'Parado. Nenhuma tabela nova foi feita.',
+        'writing': 'Gravando as tabelas…', 'done_tables': 'Pronto. As tabelas estão na pasta {0}',
         'done_check': 'Pronto. Veja se as caixas coloridas estão nos lugares certos. Corrija se precisar e depois leia o vídeo.',
-        'done_read': 'Pronto. O resultado está em {0}', 'stopped': 'Parado. O resultado não está completo.', 'failed': 'Não funcionou: {0}',
+        'done_read': 'Pronto. O resultado está em {0}', 'done_analyse': 'Pronto. O relatório está em {0}',
+        'stopped': 'Parado. O resultado não está completo.', 'failed': 'Não funcionou: {0}',
         'no_video': 'Primeiro escolha um arquivo de vídeo ou informe um endereço.', 'no_file': 'Não existe arquivo com este nome:\n{0}',
         'bad_time': 'Isto não é um tempo: {0}\nUse 95, 1:35 ou 0:01:35.', 'bad_range': 'O fim precisa ser depois do começo.',
         'whole': 'Sem o fim do trecho, o programa baixa o vídeo até o final. Podem ser muitos gigabytes.\n\nContinuar?',
         'replace': 'Este arquivo já existe:\n{0}\n\nSubstituir?', 'quit': 'O programa ainda está trabalhando. Parar e fechar?',
         'no_ffmpeg': 'O ffmpeg não foi encontrado. Instale-o e coloque-o no PATH.', 'no_client': 'Nenhum cliente do jogo foi encontrado neste vídeo.',
         'no_ytdlp': 'O yt-dlp não foi encontrado. Instale-o (pip install yt-dlp) para usar um endereço.',
-        'video_files': 'Arquivos de vídeo', 'all_files': 'Todos os arquivos',
+        'video_files': 'Arquivos de vídeo', 'result_files': 'Arquivos de resultado', 'all_files': 'Todos os arquivos',
         'found': 'Encontrado', 'missing': 'Não encontrado',
         'wrong': 'Alguma parte está errada? Escolha qual e desenhe a caixa certa na imagem:', 'absent': 'Não está na tela', 'undo': 'Desfazer',
         'snap': 'Achar a borda exata', 'fixing': 'Procurando perto da caixa…', 'fixed': 'Pronto: {0}. O lugar exato foi achado perto da sua caixa.',
@@ -118,7 +128,7 @@ def out_file(video: str, folder: str, start: float | None, end: float | None) ->
 
 
 def arguments(cmd: str, video: str, folder: str, start: float | None = None, end: float | None = None, me: str = '', client: bool = True,
-              jobs: int = 2, layout: str | None = None) -> list[str]:
+              jobs: int = 2, layout: str | None = None, numbers: bool = False) -> list[str]:
     """Arguments of the command line program. ``layout``: file of an earlier check of the same range."""
     a = ['read' if layout and cmd == 'run' else cmd, video, '--dir', folder]
     if start:
@@ -130,12 +140,24 @@ def arguments(cmd: str, video: str, folder: str, start: float | None = None, end
         a += ['-o', os.path.splitext(o)[0] + '.layout.json' if cmd == 'layout' else o]
     if cmd == 'run':
         a += ['-j', str(jobs)] + (['--layout', layout] if layout else []) + (['--me', me] if me else []) + ([] if client else ['--no-client'])
+        a += ['--numbers'] * numbers
     return a
 
 
 def fix_arguments(video: str, folder: str, start: float | None, end: float | None, layout: str, screen: int, part: str, box: tuple | None, snap: bool = True) -> list[str]:
     a = arguments('fix', video, folder, start, end) + ['--layout', layout, '--screen', str(screen), '--part', part]
     return a + (['--none'] if box is None else [f"--box={','.join(f'{v:.1f}' for v in box)}"] + ([] if snap else ['--exact']))
+
+
+def analyse_arguments(files: list[str], lang: str) -> list[str]:
+    """One result file gives its report, several give a comparison.  The page is written beside the first file."""
+    page = os.path.splitext(files[0])[0] + ('.report.html' if len(files) == 1 else '.comparison.html')
+    return ['analyse', *files, '--lang', lang, '--html', page]
+
+
+def tables_arguments(file: str) -> list[str]:
+    """CSV, because who uses the window opens them in a spreadsheet.  The folder is written beside the file."""
+    return ['tables', file, '--csv']
 
 
 def progress(line: str, start: float, end: float | None) -> tuple[str, tuple, float | None] | None:
@@ -184,7 +206,7 @@ def summary(path: str) -> dict:
             elif k == 'cast' and q['who'] == r['me']:
                 r['spells'][q['spell']] += 1
             elif k == 'frame':
-                r['monsters'].update({c['name'] for c in q.get('creatures', []) if c['kind'] == 'monster' and c['name']})
+                r['monsters'].update({c['name'] for c in q.get('creatures', []) if c['kind'] == 'monster' and c['name'] and not c.get('single')})
                 h = (q.get('self') or {}).get('hp_pct')
                 if h is not None and (r['hp'] is None or h < r['hp']):
                     r['hp'] = h
@@ -203,14 +225,6 @@ def summary_text(r: dict, tr: dict) -> str:
     L += [(tr['s_hidden'], clock(r['hidden']))] if r['hidden'] >= 1 else []
     L += [(tr['missing'], ', '.join(tr[k] for k in TEXT['en'] if k in r['missing']))] if r['missing'] else []
     return '\n'.join(f'{a}: {b}' for a, b in L) + (f"\n\n{tr['no_window']}" if 'game_window' in r['missing'] else '')
-
-
-def language() -> str:
-    try:
-        n = (locale.getlocale()[0] or os.environ.get('LANG') or '').lower()
-    except ValueError:
-        n = ''
-    return 'pt' if n.startswith(('pt', 'portug')) else 'en'
 
 
 def _program() -> list[str]:
@@ -272,15 +286,17 @@ class App:
         self.before: list[tuple] = []                                # (layout file, its text, picture file, its bytes) before each correction
         self.pen: tuple | None = None
         self.result: str | None = None
+        self.asked: tuple | None = None                              # the fields of the last job
+        self.result_of: tuple | None = None                          # the fields that gave ``result``
         self.status: tuple = ('ready', ())
         v = next((p for p in (os.path.join(os.path.expanduser('~'), n) for n in ('Videos', 'Movies', '')) if os.path.isdir(p)), '.')
         self.v_video, self.v_from, self.v_to, self.v_me = (tk.StringVar() for _ in range(4))
         self.v_folder = tk.StringVar(value=os.path.normpath(v))
-        self.v_client = tk.BooleanVar(value=True)
+        self.v_client, self.v_numbers = tk.BooleanVar(value=True), tk.BooleanVar(value=False)
         cpu = os.cpu_count() or 2
         self.v_jobs = tk.IntVar(value=max(1, min(4, cpu // 2)))
 
-        root.minsize(720, 620)
+        root.minsize(780, 620)
         m = ttk.Frame(root, padding=12)
         m.pack(fill='both', expand=True)
         m.columnconfigure(1, weight=1)
@@ -323,6 +339,7 @@ class App:
         f = ttk.Frame(m)
         f.grid(row=5, column=1, columnspan=2, sticky='ew', pady=3)
         keyed(ttk.Checkbutton(f, variable=self.v_client), 'client').pack(side='left')
+        keyed(ttk.Checkbutton(f, variable=self.v_numbers), 'numbers').pack(side='left', padx=12)
         ttk.Spinbox(f, from_=1, to=cpu, textvariable=self.v_jobs, width=4).pack(side='right')
         keyed(ttk.Label(f), 'jobs').pack(side='right', padx=6)
 
@@ -330,8 +347,10 @@ class App:
         f.grid(row=6, column=0, columnspan=3, sticky='ew', pady=(10, 6))
         self.b_check = keyed(ttk.Button(f, command=lambda: self.start('layout')), 'check')
         self.b_read = keyed(ttk.Button(f, command=lambda: self.start('run')), 'read')
+        self.b_analyse = keyed(ttk.Button(f, command=self.analyse), 'analyse')
+        self.b_tables = keyed(ttk.Button(f, command=self.tables), 'tables')
         self.b_stop = keyed(ttk.Button(f, command=self.stop, state='disabled'), 'stop')
-        for b in (self.b_check, self.b_read, self.b_stop):
+        for b in (self.b_check, self.b_read, self.b_analyse, self.b_tables, self.b_stop):
             b.pack(side='left', padx=(0, 8), ipadx=6)
         self.c_lang = ttk.Combobox(f, values=list(LANGUAGES.values()), state='readonly', width=10)
         self.c_lang.set(LANGUAGES[self.lang])
@@ -447,28 +466,57 @@ class App:
         if os.path.isdir(p):
             show_folder(p)
 
-    def ask(self) -> tuple | None:
-        """The fields -> (video, folder, start, end), or None after a message when something is wrong."""
-        from tkinter import messagebox
-
-        def wrong(key, *v):
-            messagebox.showwarning(self.tr['title'], self.tr[key].format(*v))
+    def fields(self) -> tuple:
+        """(video, folder, start, end).  ValueError: the key of a message and its value."""
         video = self.v_video.get().strip().strip('"')
-        folder = os.path.normpath(self.v_folder.get().strip() or '.')
         if not video:
-            return wrong('no_video')
-        if not is_address(video) and not os.path.isfile(video):
-            return wrong('no_file', video)
+            raise ValueError('no_video')
         t = []
         for v in (self.v_from, self.v_to):
             s = v.get().strip()
             try:
                 t.append(seconds(s) if s else None)
             except argparse.ArgumentTypeError:
-                return wrong('bad_time', s)
+                raise ValueError('bad_time', s) from None
         if t[1] is not None and t[1] <= (t[0] or 0):
-            return wrong('bad_range')
-        return video, folder, *t
+            raise ValueError('bad_range')
+        return video, os.path.normpath(self.v_folder.get().strip() or '.'), *t
+
+    def ask(self) -> tuple | None:
+        """The fields, or None after a message when something is wrong."""
+        from tkinter import messagebox
+        try:
+            q = self.fields()
+            if not is_address(q[0]) and not os.path.isfile(q[0]):
+                raise ValueError('no_file', q[0])
+            return q
+        except ValueError as e:
+            key, *v = e.args
+            messagebox.showwarning(self.tr['title'], self.tr[key].format(*v))
+            return None
+
+    def results(self, several: bool = True) -> list[str]:
+        """The result file of the fields when there is one, or else the files (or the one file) that the person chooses."""
+        from tkinter import filedialog
+        try:
+            q = self.fields()
+            p = self.result if q == self.result_of else None if is_address(q[0]) else out_file(*q)
+            if p and os.path.isfile(p):
+                return [p]
+        except ValueError:
+            pass
+        kinds = [(self.tr['result_files'], '*.jsonl'), (self.tr['all_files'], '*')]
+        ask = filedialog.askopenfilenames if several else lambda **k: [filedialog.askopenfilename(**k)]
+        return [os.path.normpath(p) for p in ask(initialdir=self.v_folder.get(), filetypes=kinds) if p]
+
+    def analyse(self) -> None:
+        files = [] if self.job else self.results()
+        if files:
+            self.launch('analyse', analyse_arguments(files, self.lang))
+
+    def tables(self) -> None:
+        for p in [] if self.job else self.results(several=False):
+            self.launch('tables', tables_arguments(p))
 
     def start(self, cmd: str) -> None:
         from tkinter import messagebox
@@ -490,18 +538,19 @@ class App:
             jobs = 1
         os.makedirs(folder, exist_ok=True)
         self.asked = q
-        self.launch(cmd, arguments(cmd, video, folder, a, b, self.v_me.get().strip(), self.v_client.get(), jobs, self.checked[1] if same else None))
+        self.launch(cmd, arguments(cmd, video, folder, a, b, self.v_me.get().strip(), self.v_client.get(), jobs, self.checked[1] if same else None,
+                                   self.v_numbers.get()))
 
     def launch(self, cmd: str, args: list[str]) -> None:
-        self.cmd, self.range = cmd, (self.asked[2] or 0., self.asked[3])
+        self.cmd, self.range = cmd, (0., None) if cmd in ('analyse', 'tables') else (self.asked[2] or 0., self.asked[3])
         self.log = []
         self._write(self.w_log, '')
         self.job = Job(args)
         self.b_stop.configure(state='normal')
-        for w in (self.b_check, self.b_read, self.b_absent, self.b_undo):
+        for w in (self.b_check, self.b_read, self.b_analyse, self.b_tables, self.b_absent, self.b_undo):
             w.configure(state='disabled')
         self.waiting(True)
-        self.say('starting')
+        self.say({'analyse': 'analysing', 'tables': 'writing'}.get(cmd, 'starting'))
         self.root.after(100, self.listen)
 
     def stop(self) -> None:
@@ -561,7 +610,7 @@ class App:
         self.job = None
         self.waiting(False)
         self.b_stop.configure(state='disabled')
-        for w in (self.b_check, self.b_read, self.b_absent):
+        for w in (self.b_check, self.b_read, self.b_analyse, self.b_tables, self.b_absent):
             w.configure(state='normal')
         stopped, self.stopping = self.stopping, False
         out = self.log[-1] if self.log else ''
@@ -569,8 +618,8 @@ class App:
             return self.fix_done(code, stopped)
         self.b_undo.configure(state='normal' if self.before else 'disabled')
         if stopped:
-            return self.say('stopped')
-        if code or not os.path.isfile(out):
+            return self.say({'analyse': 'stopped_analyse', 'tables': 'stopped_tables'}.get(self.cmd, 'stopped'))
+        if code or not os.path.exists(out):
             self.tabs.select(self.t_log)
             return self.say('failed')
         self.bar.configure(value=1.)
@@ -583,8 +632,14 @@ class App:
             self.f_fix.pack(side='bottom', fill='x', before=self.canvas)
             self.tabs.select(self.t_screen)
             self.say('done_check')
+        elif self.cmd == 'analyse':
+            self.say('done_analyse', (out,))
+            show_folder(out)                                         # in the browser
+        elif self.cmd == 'tables':
+            self.say('done_tables', (out,))
+            show_folder(out)
         else:
-            self.result, self.read = out, summary(out)
+            self.result, self.result_of, self.read = out, self.asked, summary(out)
             self.show_result()
             self.tabs.select(self.t_result)
             self.say('done_read', (out,))
@@ -720,7 +775,7 @@ def main() -> int:
         except (OSError, AttributeError):
             pass
     root = tk.Tk()
-    root.geometry(f'{min(1000, root.winfo_screenwidth() - 80)}x{min(860, root.winfo_screenheight() - 120)}')      # room for the picture
+    root.geometry(f'{min(1040, root.winfo_screenwidth() - 80)}x{min(860, root.winfo_screenheight() - 120)}')      # room for the picture
     App(root)
     root.mainloop()
     return 0

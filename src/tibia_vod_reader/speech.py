@@ -7,13 +7,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from difflib import get_close_matches
-from importlib import resources
 
 import cv2
 import numpy as np
 
 from .creatures import KEEP, Names, Pad
 from .font import ASCENT, DESCENT
+from .spells import spell_book
 from .text import RARE, Glyphs, Word, _soften, join, read_words
 
 HEAD_END = 240                                                       # column of the end of the text in the header pictures
@@ -21,17 +21,6 @@ PITCH = 13                                                           # client pi
 WORD_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz '-.\":"
 START = ('ex', 'ut', 'ad', 'al')                                    # the first letters of all spell words
 WITH_NAME = ('exura sio', 'exura gran sio', 'exura tio sio', 'exiva', 'utura sio')
-
-
-def spell_book(path: str | None = None) -> dict[str, float]:
-    """Spell words -> cooldown in seconds."""
-    t = open(path, encoding='utf-8').read() if path else resources.files(__package__).joinpath('data/spells.txt').read_text('utf-8')
-    out = {}
-    for l in t.splitlines():
-        if l.strip() and not l.startswith('#'):
-            w, _, c = l.partition('\t')
-            out[w.strip()] = float(c or 2)
-    return out
 
 
 @dataclass
