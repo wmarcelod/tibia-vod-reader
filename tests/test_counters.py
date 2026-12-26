@@ -49,7 +49,7 @@ def test_numbers(font, gl, n):
     assert r and r[0] == n and r[1] > .85
 
 
-def test_a_narrow_one(font, gl):
+def test_a_narrow_one(font, gl, verdana):
     """In some videos the 1 is one pixel narrower than the other digits: the first numbers show it."""
     F = Figures(gl)
     for n in (11711411, 1916131, 111):

@@ -137,6 +137,7 @@ def test_a_whole_run(tmp_path, monkeypatch):
     monkeypatch.setattr(video, 'probe', lambda p: video.VideoInfo(p, 100, 50, 30., 2., 'h264', None))
     monkeypatch.setattr(pipeline, 'read_segment', lambda *_: (F, {'empty': {}, 'looks': {}}))
     monkeypatch.setattr(pipeline, 'learn', None)
+    monkeypatch.setattr(video, 'sample', lambda *_: [])                # there is no video, and no ffmpeg is needed
     names = {'me': 'Some Druid', 'players': ['Some Druid'], 'monsters': ['Cave Rat']}
     o = pipeline.Options(client='-', vocabulary=names, official=True)
     pipeline.run('x.mp4', str(tmp_path / 'x.jsonl'), o, [layout.Layout(100, 50, Scale(1., 1., .1), {}, end=2.)], {'address': 'https://youtu.be/AAAAAAAAAAA', 'start': 0}, lambda *_: None)

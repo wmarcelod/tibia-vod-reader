@@ -6,6 +6,7 @@ import re
 import shutil
 from collections import Counter
 from html import unescape
+from importlib.util import find_spec
 from urllib.parse import unquote
 
 import numpy as np
@@ -562,7 +563,7 @@ def test_no_path_in_the_list(tmp_path, capsys):
             assert part not in s, (out, part)
         assert said.count('tibia-vod:') == s.count(TEXT['pt' if out == 'd' else 'en']['i_failed'].split('{')[0]) >= 6 and 'Some Person' in said
     s = (tmp_path / 'a' / 'index.html').read_text('utf-8')
-    assert s.count('a table is missing') == 2 and s.count('no screen has pictures') == 1 and s.count('damaged or not of this kind') == 3
+    assert s.count('a table is missing') == 2 and s.count('no screen has pictures') == 1 and s.count('damaged or not of this kind') == (3 if find_spec('pyarrow') else 2)
     assert 'no screen of this person' in (tmp_path / 'c' / 'index.html').read_text('utf-8')
 
 
