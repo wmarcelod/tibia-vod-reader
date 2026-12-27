@@ -1,7 +1,6 @@
 # Tables of a hunt
 
-`tibia-vod tables` turns the output file of the reader into nine tables. They open in pandas and in a spreadsheet, and they are made so that a
-model can learn from them without looking into the future.
+`tibia-vod tables` writes an output file of the reader as nine tables.
 
 ```
 tibia-vod tables hunt.jsonl                                  # writes the folder hunt.tables
@@ -10,41 +9,39 @@ tibia-vod tables druid.jsonl knight.jsonl --offset -12.5     # two screens of on
 tibia-vod tables hunt.jsonl --anonymous                      # writes hunt.shared, without names
 ```
 
-The files are Parquet when `pyarrow` is installed (`pip install "tibia-vod-reader[tables]"`), else CSV. The content is the same.
+- Parquet when `pyarrow` is installed (`pip install "tibia-vod-reader[tables]"`), else CSV. Same content.
+- Times are whole milliseconds of the hunt, on the clock of the first file. `sources.offset_ms` moves the second file to it.
+- null (an empty cell in CSV): not read, never 0.
+- Entity numbers: 1 to 99 for people, 1000 and up for the rest. The same number in all tables of the folder.
+- `hunt.json` is written last. A folder without it is not complete.
 
-* All times are whole milliseconds of the hunt. The first file gives the clock, `sources.offset_ms` moves the second one to it.
-* A thing that was not read is null (an empty cell in CSV). It is never 0.
-* People have the numbers 1 to 99, everything else starts at 1000. A number means the same one in all tables of the folder.
-* `hunt.json` is written last. A folder without it is not complete.
+## Missing rows
 
-## Silence
-
-A missing row can mean three things. `coverage` says which one it is, for each person and each channel:
+`coverage` gives the reason for each person and channel:
 
 | `state` | Meaning | For a model |
 |---|---|---|
-| `read` | It was looked at. No row means that it did not happen | a true "nothing" |
-| `not_seen` | The person was out of view or hidden, or the game was not on the screen | unknown |
-| `not_read` | It was on the screen, but the reader failed | unknown |
+| `read` | it was looked at; no row means that it did not happen | a true "nothing" |
+| `not_seen` | out of view or hidden, or the game was not on the screen | unknown |
+| `not_read` | on the screen, but the reader failed | unknown |
 
-Where `coverage` has no row, nobody can say, and that is unknown too.
+Without a row in `coverage` it is unknown too.
 
-`miss` is the share that the reader loses while the state is `read`. It is measured only with two screens of the same hunt: the screen of a player
-himself is the truth for what the other screen shows of him. With one screen it is null, which means "not measured", not 0.
-
-The spells of the player whose screen it is count as `read` in each picture of the game window. The spells of another player count as `read` when
-the place over him was visible and three of his spells were already seen, or between two of his spells that are at most 3 seconds apart. The channels
-of `use`, `amount`, `equip`, `target`, `attacker`, `number` and of the lines of the log have no coverage: do not read anything into their silence.
-`result` and `in_area` are there for each spell of `cast` that attacks or heals, and `step` depends on `position`.
+- `miss`: share that the reader loses while the state is `read`. It needs two screens of the hunt: a player's own screen is the truth for the other
+  one. With one screen it is null, not measured.
+- Spells of the player of the screen: `read` in each picture of the game window.
+- Spells of another player: `read` when the place over the player was visible and three of their spells were already seen, or between two of their
+  spells at most 3 seconds apart.
+- No coverage: `use`, `amount`, `equip`, `target`, `attacker`, `number` and the lines of the log. A missing row there says nothing.
+- `result` and `in_area` exist for each spell of `cast` that attacks or heals. `step` depends on `position`.
 
 ## `known_ms`
 
-The reader sometimes uses a later picture: it fills the place of a creature that was hidden for a moment, or it accepts a name only when the second
-picture shows it again. `known_ms` is the first instant at which a program that runs live could have had the row. An input at the instant `t`
-may use only rows with `known_ms <= t`. A row that no live program could have has the value 2147483647.
+First instant at which a live program could have had the row. It is later than `t_ms` when the reader needed a later picture. An input at the
+instant `t` may use only rows with `known_ms <= t`. 2147483647: no live program could have it.
 
-An event has three times. It happened after `lo_ms` and not later than `hi_ms`. `t_ms` is the best single value. With 2 pictures per second the
-interval is 500 ms wide, so an order of two events inside it is not known.
+An event happened after `lo_ms` and not later than `hi_ms`; `t_ms` is the best single value. With 2 pictures per second the interval is 500 ms
+wide, and the order of two events inside it is not known.
 
 ## Tables
 
@@ -67,7 +64,7 @@ One row for each recording.
 
 ### `people`
 
-One row for each player who was read. `person` is a pseudonym. With `--people FILE` it is the same for the same player in all your hunts.
+One row for each player who was read. With `--people FILE` the pseudonym is the same in all your hunts.
 
 | Column | Type | Unit | Null | Meaning |
 |---|---|---|---|---|
@@ -91,7 +88,7 @@ One row for each number, people included.
 
 ### `frames`
 
-One row for each picture that was read, also when the game was not on the screen.
+One row for each picture that was read, also without the game on the screen.
 
 | Column | Type | Unit | Null | Meaning |
 |---|---|---|---|---|
@@ -109,8 +106,8 @@ One row for each picture that was read, also when the game was not on the screen
 
 ### `positions`
 
-One row for each creature in each picture. The player of the screen is always in the middle (`dx` and `dy` are 0). Places of two pictures can be
-compared only when `frames.segment` is the same.
+One row for each creature in each picture. The player of the screen has `dx` and `dy` 0. Places of two pictures can be compared only with the same
+`frames.segment`.
 
 | Column | Type | Unit | Null | Meaning |
 |---|---|---|---|---|
@@ -131,7 +128,7 @@ compared only when `frames.segment` is the same.
 
 ### `vitals`
 
-Health and mana. When the reader gives a confidence for each of the two, they are two rows.
+Health and mana, in two rows when each has its own confidence.
 
 | Column | Type | Unit | Null | Meaning |
 |---|---|---|---|---|
@@ -149,8 +146,6 @@ Health and mana. When the reader gives a confidence for each of the two, they ar
 | `known_ms` | int32 | ms |  |  |
 
 ### `events`
-
-Things that happen at an instant.
 
 | Column | Type | Unit | Null | Meaning |
 |---|---|---|---|---|
@@ -190,7 +185,7 @@ Numbers and words of the panels, of the cooldown bar and of the battle list.
 
 ### `coverage`
 
-What the silence means, as intervals. A picture speaks for the time since the picture before it, so a live program knows a state one picture later.
+Intervals. A picture counts for the time since the picture before it, so a live program knows a state one picture later.
 
 | Column | Type | Unit | Null | Meaning |
 |---|---|---|---|---|
@@ -226,14 +221,16 @@ What the silence means, as intervals. A picture speaks for the time since the pi
 | `in_area` | the same | one creature or player in the area | the same | points of the number over it | `dx`, `dy`, `hp0`, `hp1`, `by`, `shared` |
 | `step` | creature or player that walked | | | | `dx`, `dy` (tiles from the last place to this one) |
 
-A creature of the log has only the name of its species, not a number: the log does not say which one it was.
+- Creatures of the log have only a species, not a number.
+- `result` is derived from other rows and known about a second after them. It has the `actor`, `name`, `lo_ms` and `hi_ms` of its `cast` or rune.
+  `value` is the number of creatures on the tiles of the spell (use it as the number of hits, at most `most` for a spell that jumps), and `struck`
+  the number of those with a sign of a hit. Empty `value`: unknown, not 0. `x`, `y`: middle of the area. Errors: [FORMAT.md](FORMAT.md#result).
+- `in_area` has one row for each of these creatures, with its tile and its health before and after. `by` is `bar`, `number` or `gone`, and is missing
+  without a sign.
+- `step` is the walk of a creature between two pictures, not older than `lo_ms`, without the movement of the screen. The walk of the player of the
+  screen is in `frames`.
 
-`result` says what a `cast` or a rune did, with the same `actor`, `name`, `lo_ms` and `hi_ms`. It is made from other rows (`origin` = `derived`), so it is
-known about a second after them. `value` is the count of creatures on the tiles of the spell, and `struck` in `detail` the count of those with a sign of a
-hit. Both are explained in [FORMAT.md](FORMAT.md#result), with their errors: use `value` as the number of hits, and for a spell that jumps not more than `most`.
-An empty `value` means "could not be told", not 0. `in_area` has one row for each of these creatures, with its health before and after and the sign: `by` is
-`bar`, `number` or `gone`, and it is missing when there was no sign. `x` and `y` are the middle of the area (the caster or the target) in `result`, and the
-tile of the creature in `in_area`. The tiles of an area are not in the tables. This gives them, as steps from its middle:
+The tiles of an area are not in the tables. This gives them, as steps from its middle:
 
 ```python
 from tibia_vod_reader.results import shape
@@ -241,28 +238,25 @@ from tibia_vod_reader.results import shape
 print(shape('exevo tera hur', 'e'))                                  # name, side, and True when "wide" is in detail
 ```
 
-`step` is a walk that was seen between two pictures, not older than `lo_ms`. The movement of the picture is taken out, so it is the walk of the creature
-alone. `positions` has the same places. The walk of the player of the screen is in `frames`.
-
 ### `hunt.json`
 
 | Key | Meaning |
 |---|---|
 | `format`, `version`, `tables` | version of the tables, rows and SHA-256 of each file |
 | `hunt` | number of the hunt, made from the content of the output files |
-| `people` | `hunt`: the pseudonyms count for this hunt only; `data set`: made with `--people` |
-| `day`, `place`, `patch` | null. Fill them in yourself; they stay when the tables are written again |
-| `party_size` | people of the party who were read; null when no party list and no Party Hunt panel was visible |
+| `people` | `hunt`: pseudonyms of this hunt only; `data set`: made with `--people` |
+| `day`, `place`, `patch` | null; fill them in yourself. They stay when the tables are written again |
+| `party_size` | party members who were read; null without a party list or Party Hunt panel |
 | `complete` | false when the reader was stopped before the end |
-| `official` | what the output file says: the official game or not |
+| `official` | from the output file: the official game or not |
 | `known_errors` | measured errors with their number of cases (with two screens) |
-| `left_out` | records that have no place in the tables, counted |
-| `may_share` | false. Only a person sets it to true |
-| `private` | real names, file names and the start of the output file. Never show it |
+| `left_out` | number of records that have no place in the tables |
+| `may_share` | false; only a person sets it to true |
+| `private` | real names, file names and the start of the output file. Do not publish |
 
 ## Arrays for training
 
-This makes one file of arrays for each hunt folder. It needs only numpy.
+One file of arrays for each hunt folder. Needs only numpy.
 
 ```python
 import glob
@@ -288,8 +282,8 @@ for folder in sorted(glob.glob('hunts/*/')):
                         y_attack=Y['attack'][good])
 ```
 
-`inputs` uses only rows that were already known at `t`, and only places that were seen (`obs` = `seen`). It gives these arrays, one row for each
-instant, and `t` and `who` (the numbers of the others, in the order of your `team`, 0: nobody):
+`inputs` uses only rows that were known at `t`, and only places with `obs` = `seen`. One row for each instant. `t` and `who` (numbers of the
+others in the order of `team`, 0: nobody) are also in the result.
 
 | Array | Columns | Meaning |
 |---|---|---|
@@ -305,17 +299,18 @@ instant, and `t` and `who` (the numbers of the others, in the order of your `tea
 | `history` | | seconds without a hole before `t`, at most 60; `since` is sure only up to this value |
 
 `labels` gives for each group (`attack`, `healing`) the first spell in `(t, t + ahead]`: 0 for nothing, 1 for the first of your list, and so on.
-`attack_ok` is the mask. It is false where nobody could see the player, over a cut of the video, where the time of a spell crosses the border of the
-window, and for a spell that is not in your list. `step` is the way in tiles, with its own mask `step_ok`. With `ahead` shorter than the time between
-two pictures `labels` stops with an error, because then only the answer "nothing" could be sure.
+
+- `attack_ok`: mask. False where the player could not be seen, over a cut, where the time of a spell crosses the border of the window, and for a
+  spell that is not in the list.
+- `step`: way in tiles, with the mask `step_ok`.
+- `ahead` shorter than the time between two pictures is an error.
 
 ### Train and test
 
-Two neighbouring instants of a hunt are almost the same. A random split of rows gives a score that means nothing. Divide by day or by person:
+Neighbouring instants are almost the same, so split by day or by person, not by row.
 
-1. Make all folders with the same `--people FILE`. This file has the real names, so keep it private.
-2. Write a name for the day into `day` in each `hunt.json`. Any word is good, but hunts of the same day need the same one.
-   Do not use the date when you want to show the hunt to others.
+1. Make all folders with the same `--people FILE`. It has the real names; keep it private.
+2. Write a name for the day into `day` in each `hunt.json`, the same for hunts of one day. Do not use the date if the hunt will be published.
 3. Write a CSV file with the columns `hunt,role,side`. `side` is `train`, `validation` or `test`. An empty `role` means all roles.
 
 ```python
@@ -340,25 +335,21 @@ h = load.Hunt('hunt.tables')
 t = turns(h, 1)                      # person 1: columns group, t0_ms, t1_ms, spell, late_ms
 ```
 
-One row for each attack turn and each healing turn in the time in which the player was in the picture. `spell` has the words, the name of a rune, `none` or
-`not known`.
+One row for each attack turn and each healing turn while the player was in the picture.
 
-* A turn is as long as the action blocks its group: 2 s for most attack spells and for runes, 4 s for the four `exevo gran mas` spells, 1 s for most heals
-  and 2 s for the heals of knights (`data/spells.txt`). Time without an action is cut into turns of 2 s (attack) and 1 s (healing).
-* `none` needs coverage `read` for the whole turn. Where the words could not be read, or a cut is inside, it is `not known`.
-* A rune shows no words. For the player whose screen it is, the message "Using one of ..." gives the rune, and that is his turn. The runes of the other
-  players are not visible, so for them `none` means "no words of a spell", not "he did nothing". When the message counts several uses at once, or names a
-  rune that `data/areas.txt` does not have, the time in which they can lie is `not known`.
-* `late_ms`: time between the end of the turn before and this action. NaN when a part of it could not be read.
+- `spell`: the words, the name of a rune, `none` or `not known`.
+- Length: 2 s for most attack spells and runes, 4 s for the four `exevo gran mas` spells, 1 s for most heals, 2 s for the heals of knights
+  (`data/spells.txt`). Time without an action is cut into turns of 2 s (attack) and 1 s (healing).
+- `none` needs coverage `read` for the whole turn. Otherwise, or with a cut inside, it is `not known`.
+- Runes come from the message "Using one of ...", only for the player of the screen. For the others `none` means "no words of a spell". When the
+  message counts several uses at once, or the rune is not in `data/areas.txt`, the time is `not known`.
+- `late_ms`: time between the end of the turn before and this action. NaN when a part of it could not be read.
 
-How good it is, measured for the attack turns of the own character, a druid, in 30 minutes of one party hunt (1010p, 15 parts of 2 minutes). The truth is
-the Server Log of another member. Of the 402 attack spells in the log, 94 % are a turn with the same words, and no turn had other words. In 14 of the 167
-turns with `none` the log has a spell. That log has only 6 of 10 spells that were read, so the real number is higher: about 1 in 7. Healing turns, runes,
-`late_ms` and the turns of other players were not measured.
+Accuracy, attack turns of the own character (druid), 30 minutes of one party hunt at 1010p, compared with the Server Log of another member: 94 % of
+402 attack spells are a turn with the same words, and no turn had other words. About 1 in 7 turns with `none` had a spell (14 of 167 in a log that has
+6 of 10 spells). Healing turns, runes, `late_ms` and other players were not measured.
 
 ## In pandas
-
-The report of `tibia-vod analyse` answers some questions. The tables are for all others. Three examples, a few lines each:
 
 ```python
 import pandas as pd
@@ -386,7 +377,7 @@ print((gain.groupby(C.entity.map(who)).sum() / (C.t_ms.max() - C.t_ms.min()) * 6
 print(players[players.t_ms == 600_000][['player', 'x', 'y', 'z', 'hp_pct']].to_string(index=False))
 ```
 
-For the invented hunt of the tests (30 minutes, with the Party Hunt panel open) this prints:
+Output for the invented hunt of the tests (30 minutes, with the Party Hunt panel open):
 
 ```
   player     species  seconds  different
@@ -404,47 +395,44 @@ knight-1     29967.0
 knight-1 32020 31000  7      90
 ```
 
-* *Beside* is a monster at most one tile away. Which player a monster attacks is not on the screen, so no table says it.
-* The seconds are those in which both were read. Divide them by the seconds in which the player was read (`players.groupby('player').size() / 2`)
-  before you compare two players.
-* The panel gives what each member healed in total. Single heals are the `cast` rows of `events`, with the healed player in `target` when the words
-  name him.
-* `x` and `y` are tiles of the game map when `frames.place` is `map` or `carried`. With `local` only the differences inside one `segment` mean something,
-  and `dx` and `dy` (tiles from the player of the screen) are always right.
+- Beside: at most one tile away. Which player a monster attacks is not known.
+- The seconds are those in which both were read. To compare players, divide by the seconds in which each one was read
+  (`players.groupby('player').size() / 2`).
+- The panel has the total healing of each member. Single heals are the `cast` rows of `events`, with the healed player in `target` when the words
+  name one.
+- `x` and `y` are tiles of the game map when `frames.place` is `map` or `carried`. With `local` only differences inside one `segment` are valid.
+  `dx` and `dy` are always valid.
 
 ## In a spreadsheet
 
-Use `--csv`. Open one file for each sheet. The text is UTF-8, the separator is a comma and the decimal sign is a point. When your program uses a
-decimal comma, import the file instead of a double click, and choose English for the numbers. A sheet of Excel holds 1,048,576 rows, and `positions` of
-a long hunt can have more. `positions` can be joined to `frames` by `frame`, and to `entities` by `entity`.
+Use `--csv`: UTF-8, comma as separator, point as decimal sign. In a program with a decimal comma, import the file and choose English for the numbers.
+Excel holds 1,048,576 rows per sheet; `positions` of a long hunt can have more. Join `positions` to `frames` by `frame` and to `entities` by
+`entity`.
 
-## To show a hunt to others
+## Sharing a hunt
 
-`--anonymous` writes only what is on a list of allowed things: a new kind of data stays inside until somebody adds it to the list. It takes out names,
-levels, points of health and mana (the percentages stay), the chat, the clock and the Skills panel. A creature keeps its name only when two of the
-same name were in one picture and no person has a name like it, because a player can be taken for a monster. At the end the result is searched for the names of all people. When one is
-found, nothing is written.
+`--anonymous` writes only data from a fixed list. It removes names, levels, points of health and mana (percentages stay), the chat, the clock and
+the Skills panel. A creature keeps its name only when two of the same name were in one picture and no person has a similar name. Nothing is
+written when the name of a person is found in the result.
 
-`tibia-vod tables FOLDER --anonymous` does the same with a folder. There somebody must first set `"may_share": true` in its `hunt.json`.
+`tibia-vod tables FOLDER --anonymous` does the same with a folder, after `"may_share": true` is set in its `hunt.json`.
 
-A pseudonym is not anonymity. Who was in the hunt can recognize it by the place, the spells and the time. Ask the other players before you show it.
-The normal folder has the real names in `hunt.json` under `private`, in the chat lines of `events` and in some labels.
+People can still be recognized by the place, the spells and the time. The normal folder has real names in `hunt.json` (`private`), in the chat lines
+of `events` and in some labels.
 
 ## Limits
 
-* The tables are as good as the reading. [FORMAT.md](FORMAT.md) says how each field is made.
-* Names of players and creatures, the icons and the layout of the client are learned from the whole video before the reading. `known_ms` does not
-  count this. When it matters, read with fixed ones: `--layout` and `--vocabulary`.
-* The totals of the Party Hunt panel have the end of their part as `known_ms`, because later readings decide which of them are wrong. Use them for
-  questions about a hunt, not as an input of a model that acts at once.
-* Floating numbers (`number`, only with `--numbers`) are experimental. Red ones (physical and death damage) are not read, so do not add them up.
-* `known_ms` of an older output file is made from the second sighting. A newer file says it itself. In an older file the confidence of spell words
-  also uses all pictures in which the words were visible.
-* A tile of the minimap that is zoomed out can be wrong by a few tiles: see `place_err`. Two screens with different zoom do not give the same tile.
-* The names of the log are matched with the names of the screen. In a small video a name can be wrong, and then the row has another species or no
-  player. The words of the log stay in `detail` when nobody has this name.
-* A creature that leaves the view and comes back gets a new number (`id_scope` = `track`).
-* The vocation comes from the spells. A player who said none has no role: use `--role`.
-* The offset of two screens is found from pictures in which both players see each other. Its error is in `sources.offset_err_ms`, and it is about half
-  of the time between two pictures. It is null when they were not together often enough.
-* What the screen of one player shows of another one is not complete. Do not count the spells of others without `coverage`.
+- Errors of the reading stay in the tables. See [FORMAT.md](FORMAT.md).
+- Names, icons and the layout of the client are learned from the whole video, and `known_ms` does not count this. To avoid it, read with
+  `--layout` and `--vocabulary`.
+- Totals of the Party Hunt panel have the end of their part as `known_ms`, so they are no input for a model that acts at once.
+- `number` (only with `--numbers`) is experimental, and red ones (physical and death damage) are not read. Do not add them up.
+- In output files of older readers `known_ms` comes from the second sighting, and the confidence of spell words uses all pictures with the words.
+- With the minimap zoomed out a place can be wrong by a few tiles (`place_err`). Two screens with different zoom do not give the same tile.
+- Names of the log are matched with those of the screen. In a small video a row can have a wrong species or no player; the words of the log are then in
+  `detail`.
+- A creature that leaves the view and comes back gets a new number (`id_scope` = `track`).
+- The vocation comes from the spells. For a player without spells use `--role`.
+- The offset of two screens comes from pictures in which both players see each other. Its error (`sources.offset_err_ms`) is about half of the time
+  between two pictures, or null when they were not together often enough.
+- One screen does not show all spells of another player. Do not count them without `coverage`.
